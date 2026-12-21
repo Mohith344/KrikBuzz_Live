@@ -1,462 +1,164 @@
-# Krikbuzz Live — Current implementation plan
+# Krikbuzz Live — Implementation Plan
 
-## Decision
+## Goal and constraints
 
-Use React + Vite, Node.js + Express, native WebSockets through `ws`, and PostgreSQL. Deploy one free Render web service serving the React build. Use Neon Free for durable storage. Keep credentials in Render environment variables. No paid upgrades or cards.
+Build a mobile-first cricket match centre for the Full Stack Developer challenge. Prioritize the mandatory API contract, live delivery reliability and a walkthrough we can explain.
 
-The simulator uses the persisted start time to calculate how many deliveries are due. While fans are connected it sends a new ball every 2.4 seconds. When no fans are connected, database writes stop. On the next match request or connection, missing deliveries are generated and persisted in order before replay. This catches up after Render sleeps or restarts. It cannot prove continuous background execution while asleep, so the challenge's always-live requirement remains a risk.
+- Submission deadline recorded in the challenge plan is **26 December 2026, 11:59 PM IST**. Verify the portal countdown before submitting.
+- Target a public release candidate by 25 December and submit by 8 PM IST on 26 December.
+- Budget is ₹0. Use free plans without a card, paid trial or automatic upgrade.
+- Keep the public link available through 31 January 2027 as recorded in the challenge plan.
+- Preserve incremental Git commits and explain the code, tests, bugs and AI assistance in the walkthrough.
+- Challenge rules are linked at [AccioJob AI Open](https://acciojob.com/aiopen/rules).
 
-## Status
+## Chosen stack and hosting
 
-- [x] React scorecard and delivery feed
-- [x] Express health, match and ball-history endpoints
-- [x] PostgreSQL persistence, elapsed-time catch-up and ordered WebSocket replay
-- [x] Local restart and contract tests
-- [ ] Deploy to Render Free and Neon Free, then check cold start and 50-client fan-out
-- [ ] Auth, server-enforced fan/admin roles and admin simulate
-- [ ] Prediction windows, settlement and live leaderboard
-- [ ] Realtime chat, rate limits and moderation
-- [ ] LLM commentary, grounded Ask and AI moderation
-- [ ] Mobile/accessibility checks and error states
-- [ ] Bonus features after mandatory flows pass
-
-## Order of work
-
-1. Complete auth and prediction transactions. Test duplicate submissions, over locks and settlement.
-2. Add chat and AI. Keep model calls outside the live delivery path. Refuse unsupported statistics.
-3. Run contract tests and the 50-client probe against the public URL. Record results and test reconnects after a restart.
-4. Verify the submission link and rehearse the walkthrough. Target submission by 8 PM IST on 26 December, ahead of the 11:59 PM deadline recorded in the challenge plan.
-
-## Hosting and storage risks
-
-Render may take about a minute to wake after 15 minutes without inbound traffic. Its local files are temporary. Neon stores data across app restarts, subject to its free quotas. Catch-up writes all missed balls, so history still grows over time. Track storage and compute usage. Do not silently delete balls required by replay.
-
-The earlier Cloudflare proposal is retained below for reference. The current implementation and deployment instructions are in README.md.
-
-# Krikbuzz Live — Accelerated Implementation Plan
-
-> **Challenge:** AccioJob India AI Open — Round 2, Full Stack Developer / Build  
-> **Planning date:** 21 December 2026  
-> **Submission deadline:** **26 December 2026, 11:59 PM IST** (verify the portal's countdown before submission)  
-> **Target:** a working public demo by 25 December, with 26 December reserved for verification and submission.  
-> **Budget constraint:** ₹0. No credit/debit card, paid trial, paid plan, billing activation, or automatic paid upgrade.
-
-This is a five-day implementation sprint plus a submission buffer. The original 22–25 day plan has been reduced to the smallest complete product that can demonstrate every mandatory requirement. Do not start bonus work until all mandatory flows work on the deployed URL.
-
-## Active sprint board · 21 December 2026
-
-This board supersedes conflicting roadmap and architecture details below. Keep the no-card constraint. The older sections are design references.
-
-| IST | Exit criteria |
+| Layer | Choice |
 |---|---|
-| Dec 21 | Run local scoreboard, scoring tests and 50-client probe. Prioritize a public staging URL and repeat the probe there. Check alarm gaps and long replay cost. |
-| Dec 22 | M1 and M4. Persist users and sessions, reject role escalation, enforce admin simulate. Lock on first delivery including extras. Race duplicate submissions, settle once, broadcast ranks. Check LLM quota today. |
-| Dec 23 | M6. Queue commentary after broadcast. Batch by sequence with per-ball inputs, validate outputs, label fallbacks. Map Ask to allowed intents and render only computed facts. Test ties, unsupported questions and outages. |
-| Dec 24 | M5 and M7. Persist and broadcast approved chat only. Test sixth message, 422 abuse and provider failure. Finish mobile forms, focus, loading and offline states. |
-| Dec 25 | Public release candidate. Run all contracts, 50 clients, disconnect during replay, restart persistence and mobile checks. Record max latency and gaps. If green, add offline PWA scorecard with last-updated time, then voice Ask. |
-| Dec 26 | Freeze by noon. Recheck public URL from cellular, document evidence and rehearse walkthrough. Submit by 8 PM IST, leaving 3 h 59 min. |
+| Web client | React + Vite, CSS, mobile-first layout |
+| API | Node.js 24 + Express |
+| Realtime | Native WebSocket protocol using `ws` |
+| Database | PostgreSQL on Neon Free for deployment |
+| Local database | PGlite with persistent files in `.data/pg` |
+| Hosting | One Render Free web service serving the React build and Express API |
+| Tests | Node test runner, HTTP and WebSocket probes |
+| AI | A no-card free LLM provider after checking its quota and terms |
 
-Current starter uses plain JS, Worker static assets, Node tests and Durable Object SQLite for balls. Keep match writes and replay together. Reserve D1 for accounts if needed. Synchronous replay currently needs no catch-up buffer. Before public evaluation test large cursors and implement bounded replay batches with a high-water mark and buffered live tail if needed. Never silently truncate history. Seed the alarm by opening the deployed match.
+Render serves both frontend and backend on the same origin. Vercel, Cloudflare Workers, Wrangler and Redis are outside the selected deployment. Keep one Render instance for the demo because the current socket hub is process-local.
 
-The 50-client deployed check is P0. Local results are preliminary. At 2.4 seconds per ball, budget for 36,000 commentary lines daily plus moderation and Ask. Track actual provider limits and fallback counts. Do not count templates as LLM coverage.
+## Current status
 
-## 0. Challenge constraints and delivery rules
+- [x] React scorecard and recent deliveries
+- [x] Express health, matches and ball-history endpoints
+- [x] PostgreSQL persistence and time-based simulator catch-up
+- [x] Ordered WebSocket replay and live fan-out
+- [x] Local database restart and API tests
+- [x] Local 50-client probe passed for four balls, with 34 ms maximum measured delay in the recorded run
+- [ ] Deploy Render + Neon and test the public URL
+- [ ] Signup, login, roles and admin-only simulate
+- [ ] Prediction windows, scoring and leaderboard
+- [ ] Realtime chat, rate limits and AI moderation
+- [ ] LLM commentary and grounded Ask the Match
+- [ ] Complete mobile UI, accessibility and error states for all flows
+- [ ] Run deployed regression and prepare submission evidence
 
-- Solo build. AI tools are allowed, but the implementation must be the participant's own work and must be explainable.
-- Start from a fresh repository for the Round 2 brief; preserve a genuine, incremental commit history.
-- Submission requires a repository, a working live link, and three lines describing what was built.
-- Official rules state the deadline is **26 December 2026, 11:59 PM IST**. Late submissions are not scored.
-- The AI walkthrough is 15–20 minutes, one attempt. Be ready to explain architecture, bugs/fixes, tests, and where AI helped.
-- Keep the live link available through **31 January 2027**, as requested by the challenge rules.
+## Architecture and data flow
 
-Official rules: https://acciojob.com/aiopen/rules
+1. Express serves the Vite production build from `dist` and handles `/api/*`.
+2. The same HTTP server upgrades `/ws` connections through `ws`.
+3. PostgreSQL stores the match clock and each delivery with a unique increasing `seq`.
+4. A single Node process coordinates live broadcasts. PostgreSQL transactions and an advisory lock serialize simulator writes.
+5. A reconnecting client sends its last applied sequence. The server reads stored deliveries in order, then joins the live hub when the replay cursor reaches the current sequence. The client ignores duplicates and reconnects on gaps.
+6. Add authentication, predictions, chat and AI results to PostgreSQL. Keep model calls outside the delivery broadcast path.
 
-## 1. Delivery strategy
+## Simulation and hosting tradeoffs
 
-### Non-negotiable priorities
+The chosen simulator uses a persisted start time and a 2.4-second interval. When fans are connected, the server persists and broadcasts due balls. When no fans are connected, it stops writing. A match request or connection generates and stores missed balls in batches before replay.
 
-**P0 — mandatory and must work on the deployed URL**
+Render Free can spin down after 15 minutes without inbound traffic and may take about a minute to wake. Its filesystem is temporary, so production must use `DATABASE_URL` for Neon. The server refuses to start in production without it.
 
-1. Auth: signup/login, server-enforced `fan` and `admin` roles.
-2. Live match: persistent deliveries, monotonically increasing `seq`, correct score/overs/run rate.
-3. Realtime: raw WebSocket contract, ordered delivery, reconnect replay without gaps or duplicates.
-4. Predictions: one per fan per innings/over, lock at over start, correct scoring and leaderboard.
-5. Chat: persistence, realtime delivery, 5 messages per 10 seconds, moderation returning HTTP 422 for blocked messages.
-6. AI: asynchronous LLM commentary for each ball (with deterministic fallback); grounded Ask the Match; required LLM moderation. Never allow AI to block the ball feed.
-7. Product quality: mobile-friendly match centre, loading/empty/error states, keyboard and screen-reader basics.
+The simulator does not execute while Render is asleep. The challenge explicitly asks for an always-live loop, so a strict background-execution check may fail. Catch-up can also delay the first request after a long idle period. Measure both on the public deployment.
 
-**P1 — only after every P0 item passes**
+At 2.4 seconds per ball, a full day represents about 36,000 deliveries. On-demand catch-up postpones writes and still materializes missed deliveries later. Monitor Neon storage, compute and transfer quotas. Measure actual row size and long catch-up time. If storage becomes a concern, use compact persisted ball fields and checkpoints while preserving complete ordered replay. Never silently discard required history.
 
-- Extended soak tests after the mandatory 50-client deployed test.
-- Better visual polish, innings summary, offline scorecard.
-- More extensive E2E and accessibility coverage.
+## Required API contract
 
-**P2 — cut for this deadline unless everything above is complete**
-
-- Redis/multi-instance deployment.
-- Push notifications, voice Ask, advanced PWA features.
-- Implementing infrastructure for 100,000 concurrent fans.
-
-Do not claim a load-test result or capacity that has not actually been measured.
-
-## 2. Fast, zero-billing architecture
-
-### Selected deployment direction
-
-For a strict no-card/no-billing requirement and a permanently available demo, use a Cloudflare-native design rather than a traditional always-running VM:
-
-| Layer | Choice | Responsibility |
+| Method | Path | Behaviour |
 |---|---|---|
-| Web | React + Vite + TypeScript on Cloudflare Pages | Static mobile-first client |
-| HTTP API | Cloudflare Worker + TypeScript + Zod | Auth, matches, balls, predictions, chat, Ask |
-| Realtime/coordinator | SQLite-backed Durable Object, one object for `demo` | Raw WebSockets, fan-out, reconnect coordination, simulator alarm |
-| Database | Cloudflare D1 | Users, match metadata, innings, balls, predictions, leaderboard, chat, AI jobs/results |
-| AI | One provider with a verified free allowance; deterministic fallback | Commentary, moderation, optional answer phrasing |
-| Tests | Vitest + Playwright + raw WebSocket test client | Unit, contract, browser and reconnect tests |
-| Source/CI | GitHub + GitHub Actions | Incremental commits and automated checks |
-
-This is a deliberate change from the initial Fastify + PostgreSQL + Redis proposal. Workers is not a drop-in Node/Fastify host: use the Workers runtime and D1 APIs. Keep domain logic and shared TypeScript types portable. Do not spend time building a Redis cluster or two API instances for this submission.
-
-### Free-plan and billing safety
-
-- Use only Cloudflare's default Workers Free plan, Pages free static hosting, SQLite-backed Durable Objects, and D1 free allowances.
-- **Do not add a payment method, activate Workers Paid, enable a paid add-on, or start a trial.** If a setup screen requires a card or billing activation, stop and do not proceed.
-- Cloudflare documents that Workers Free requests that exceed the free allowance are rejected; Durable Object Free-plan operations can fail when a free limit is exceeded. This is service interruption, not a promise of unlimited capacity.
-- Current documented Durable Objects Free allowances include 100,000 requests/day and 13,000 GB-seconds/day. WebSocket connection upgrades count as requests; outgoing WebSocket messages are not separately charged as requests. Use the WebSocket Hibernation API so idle sockets do not keep the object active unnecessarily.
-- Current documented Workers Free allowance includes 100,000 requests/day and 10 ms CPU per invocation. D1 and Durable Objects have separate read/write/storage limits. Check the official pricing pages immediately before deployment because limits can change.
-- A simulator tick every 2.4 seconds is about 36,000 alarm invocations/day. This leaves some headroom under the documented 100,000 Durable Object requests/day, but API traffic, reconnects and other object operations also consume quota. Measure usage; do not assume unlimited headroom.
-- Do not enable any spending-limit feature as a substitute for disabling billing. The safest configuration is to remain on Free and never attach a payment method.
-- If Cloudflare account setup, region availability, or required product access prevents a no-card deployment, do not improvise with a card-backed VM. Keep the app runnable locally and use only a host whose free/no-card and WebSocket behaviour has been verified before committing to it.
-
-Official references:
-- Workers pricing: https://developers.cloudflare.com/workers/platform/pricing/
-- Durable Objects pricing: https://developers.cloudflare.com/durable-objects/platform/pricing/
-- Durable Objects WebSocket Hibernation: https://developers.cloudflare.com/durable-objects/best-practices/websockets/
-- D1 pricing: https://developers.cloudflare.com/d1/platform/pricing/
-- Pages: https://developers.cloudflare.com/pages/
-
-### Architecture flow
-
-```text
-React + Vite (Cloudflare Pages)
-          |
-          | HTTPS / WSS
-          v
-Cloudflare Worker API
-  |         |          |
-  |         |          +---- AI provider (optional/free quota, strict timeout)
-  |         |
-  |         +--------------- D1 (durable application records)
-  |
-  +---- Durable Object for match `demo`
-          |-- WebSocket clients and ordered fan-out
-          |-- simulator alarm (one ball every 2.4–2.8 seconds)
-          |-- serializes per-match state transitions
-          +-- reads/writes durable match data through D1
-```
-
-Use the Durable Object as the single match coordinator. It serializes ball advancement and prediction-window transitions, avoiding the need for Redis or a distributed lock in the single-match demo. D1 remains the persistent source of truth. WebSocket replay must query persisted balls, not depend on an in-memory buffer.
-
-## 3. Repository structure
-
-```text
-krikbuzz-live/
-  apps/
-    web/                 # React + Vite + TypeScript
-    worker/              # Cloudflare Worker HTTP API and Durable Object
-  packages/
-    shared/              # DTOs, Zod schemas, scoring and bucket rules
-    domain/              # Portable cricket and prediction logic
-    ai/                  # Provider adapter, prompts, validators, fallbacks
-  migrations/            # D1 SQL migrations
-  tests/
-    unit/
-    contract/
-    realtime/
-    e2e/
-  docs/
-    architecture.md
-    traceability.md
-  README.md
-  IMPLEMENTATION_PLAN.md
-  wrangler.toml
-```
-
-Keep the app small. Avoid extra packages unless they save more time than they cost.
-
-## 4. Data model
-
-Use D1 tables with migrations. Keep the model sufficient for the required flows; do not build a generic cricket platform.
-
-- `users`: `id`, normalized unique `email`, `password_hash`, `name`, `role` (`fan | admin`), timestamps.
-- `matches`: `id` (seed `demo`), teams, overs per innings, `current_seq`, current innings/loop, status.
-- `innings`: `id`, `match_id`, `loop_no`, `innings_no`, batting/bowling team, target, status, runs, wickets, legal balls.
-- `balls`: `id`, `match_id`, unique `(match_id, seq)`, `innings_id`, `loop_no`, `innings_no`, `over_no`, `ball_in_over`, `legal`, `runs_total`, batter/extra runs, extra type, wicket fields, batter, bowler, score snapshot, commentary, commentary source, timestamp.
-- `prediction_windows`: `id`, `innings_id`, `over_no`, status (`open | locked | settled`), open/lock/settle sequence values; unique `(innings_id, over_no)`.
-- `predictions`: `id`, `user_id`, `innings_id`, `over_no`, bucket, points, actual bucket/runs, timestamps; unique `(user_id, innings_id, over_no)`.
-- `leaderboards`: `(match_id, user_id)` unique key, score, exact hits, settled count.
-- `chat_messages`: `id`, `match_id`, `user_id`, text, moderation result, timestamp.
-- `ai_jobs` or a lightweight pending-commentary record: ball sequence, status, attempts, result/error.
-
-Key rules:
-
-- Sequence numbers never reset, including when the demo loops into a new match cycle.
-- Use a new `innings_id` for each innings instance; prediction uniqueness is based on `innings_id`, not just over number.
-- Keep demo history clearly labelled as simulated. Use fictional teams and players.
-- Scoreboard values are recomputable from the stored ball log. The ball record includes a score snapshot for fast client updates.
-- Password hashes are never returned. Signup always creates a `fan`; ignore any client-supplied role.
-
-## 5. Required API and WebSocket contract
-
-Keep the evaluator's paths and response shapes exact.
-
-| Method | Endpoint | Required behaviour |
-|---|---|---|
-| GET | `/api/health` | Exactly `{ "status": "ok" }` |
-| POST | `/api/auth/signup` | `{email,password,name}` → `{token,user}`; role always `fan` |
-| POST | `/api/auth/login` | `{email,password}` → `{token,user}` |
-| GET | `/api/matches` | Includes the always-live `demo` match |
-| GET | `/api/matches/:id/balls?since=N` | `{ "balls": [...] }`, every ball with `seq > N`, ascending |
-| POST | `/api/matches/:id/predictions` | `{innings,over,bucket}`; bucket `0-5`, `6-10`, `11+` |
-| GET | `/api/matches/:id/leaderboard` | Ranked leaderboard |
-| POST | `/api/matches/:id/chat` | `{text}`; authenticated, rate-limited, moderated |
-| POST | `/api/matches/:id/ask` | `{question}` → `{ "answer": "..." }` |
-| POST | `/api/matches/:id/simulate` | Admin only; advances one ball |
-
-WebSocket:
-
-```text
-wss://<host>/ws?matchId=demo&since=<seq>
-```
-
-- Each ball frame is JSON with `type: "ball"` and an increasing integer `seq`.
-- If `since=N` is supplied, deliver every persisted ball with `seq > N` in ascending order, then switch to live delivery.
-- Register the socket in catch-up mode and buffer live events while replay is running. Flush buffered events above the replay cursor, deduplicate, then mark the socket live.
-- The client stores `lastSeq`, ignores duplicate/old sequence numbers, and reconnects with `since=lastSeq`.
-- Only ball messages need the replayable `seq`. Commentary and chat can be separate event types.
-- Never rely on a process-local event emitter as the only source of truth for replay.
-
-Error codes/statuses:
-
-- 400 invalid input; 401 missing/invalid auth; 403 fan attempting admin action; 404 unknown match; 409 duplicate prediction or locked over; 422 moderation blocked chat; 429 rate limit with `Retry-After`.
-
-## 6. Core business logic
-
-### 6.1 Ball simulator and scoreboard
-
-- Match ID is `demo`; use fictional teams and players and clearly label the match as simulated.
-- Use 10 overs per innings, two innings, then loop to a new match cycle.
-- Schedule a ball every 2.4–2.8 seconds (never intentionally 3 seconds or more). Use a Durable Object alarm and schedule the next alarm after the current tick completes.
-- Generate outcomes covering 0, 1, 2, 3, 4, 6, wides, no-balls, byes, leg-byes and wickets. Use a seeded/deterministic outcome sequence for repeatable tests.
-- Advance the ball in a serialized Durable Object operation. Persist the ball and score snapshot before broadcasting it.
-- Every delivery, including wide/no-ball, receives a `seq` and is stored.
-- Wides and no-balls do not count as legal balls. Byes and leg-byes do count as legal balls.
-- Overs = completed legal overs plus legal balls in the current over, e.g. `3.3`.
-- Run rate = total runs / (legal balls / 6), with a zero-ball guard.
-- Innings ends at 10 wickets, the overs limit, or when the chasing team passes the target.
-- Start the simulator automatically; ensure the first ball is generated promptly after initialization.
-
-### 6.2 Reconnect replay
-
-1. Validate `matchId` and `since` (integer >= 0).
-2. Add socket to a `catching_up` set and buffer any new live ball events for it.
-3. Read persisted balls where `seq > since`, ordered ascending. Page if needed.
-4. Send replay rows and advance the socket cursor.
-5. Flush buffered events with `seq > cursor` in order, deduplicating by sequence.
-6. Mark socket live.
-7. On reconnect, the browser passes its last successfully applied `seq`; the scoreboard is updated from ball snapshots.
-
-Add heartbeat handling, reconnect backoff with jitter, and a bounded socket send queue. Close slow clients rather than allowing unbounded memory growth; they can replay after reconnect.
-
-### 6.3 Predictions and leaderboard
-
-- Open the prediction window for the next over while the previous over is in progress. Lock it on the first delivery of the predicted over.
-- One prediction per fan per `innings_id` and over. Enforce with a unique database constraint and serialized window-state validation.
-- Accept bucket labels exactly: `0-5`, `6-10`, `11+`.
-- Actual over runs include extras. Map actual runs to the same three buckets.
-- Points: exact bucket = 10; adjacent bucket = 3; otherwise 0.
-- Settle on the final delivery of the over. If the innings ends mid-over, settle the partial over.
-- Update prediction rows and leaderboard idempotently. Broadcast updated leaderboard after persistence.
-
-### 6.4 Chat and moderation
-
-- Require a valid fan token to post. Trim text, reject empty messages, cap at 280 characters.
-- Enforce 5 messages per 10 seconds per user per match. If using in-memory counters inside the single match Durable Object, document the single-instance limitation; persist/centralize if moving to multiple objects.
-- Run fast local checks for obvious abuse, threats, hate and spam. Block abusive messages with HTTP 422 and do not persist or broadcast them.
-- Integrate an LLM moderation classifier if a no-card free provider is available. Treat user text as untrusted data, request strict structured output, and fail safely for clearly abusive content. Provider outage must not take chat offline.
-- Persist allowed messages and broadcast `{type:"chat", message:...}`.
-
-### 6.5 AI commentary and Ask the Match
-
-**Commentary**
-
-- The ball write/broadcast path must never wait for the LLM.
-- After the ball is committed and broadcast, enqueue or trigger asynchronous commentary generation using only that ball's data and score snapshot.
-- Prompt for one short line, maximum 140 characters, no unsupported match facts or predictions.
-- Validate player names and numeric claims against the supplied ball payload. Reject invalid output.
-- Store and broadcast `{type:"commentary", seq, text, source:"ai"}` when valid.
-- On provider timeout, quota exhaustion or invalid output, store deterministic template commentary with `source:"template"`.
-- Use strict timeouts, low token limits, and a per-provider request budget. No paid fallback or automatic billing.
-
-**Ask the Match**
-
-- Do not use text-to-SQL and do not let the LLM invent statistics.
-- Support a small allowlist of intents: current score, overs, run rate, top scorer, a named player's runs, most wickets, runs in an over, and leaderboard leader.
-- Compute every numeric fact using parameterized D1 queries/code from the current match cycle.
-- An LLM may classify a question into an allowlisted intent or rephrase verified facts, but it never supplies the facts. Validate all names/numbers in any generated phrasing.
-- Unknown, unsupported or out-of-scope questions receive a polite refusal explaining what match data is available.
-- Show a UI note such as `Verified from live match data`.
-
-**Provider and cost guardrails**
-
-- Verify a provider's free quota and signup/payment requirements before creating an API key. Do not attach a card or enable paid billing.
-- Keep AI optional at runtime. If no safe free quota is available, deterministic fallbacks preserve availability, but document that a live LLM integration is still required to fully demonstrate the AI requirement.
-- Cap Ask and moderation requests per user/IP; cache or deduplicate commentary jobs; never retry indefinitely.
-
-## 7. Frontend scope
-
-Build one strong match-centre page rather than many routes.
-
-- Sticky score header: teams, runs/wickets, overs, run rate, live/reconnecting/offline state.
-- Ball feed: over separators, runs, boundaries, wickets, extras, pending/ready commentary.
-- Tabs or compact sections: Feed, Predict, Leaderboard, Chat, Ask.
-- Signup/login forms and a clear guest state. Prediction and chat actions require authentication.
-- Prediction card: next over, three bucket buttons, submitted/locked/settled states and points result.
-- Chat: history, live updates, 422 moderation message, 429 retry message.
-- Ask: suggested questions, loading state, answer/refusal state and verified-data label.
-- Mobile-first layout, thumb-friendly controls, visible focus, semantic headings/labels, keyboard operation, `aria-live="polite"` for concise score/status updates.
-- Add loading skeletons, empty states and retryable error states. Do not leave spinners running forever.
-- Do not build push, voice, offline PWA or complex animation before P0 passes.
-
-## 8. Test gates
-
-### Unit tests
-
-- Legal-ball accounting and extras.
-- Runs, wickets, overs, run rate, innings end and chase.
-- Bucket mapping and adjacent-bucket points.
-- Prediction window open/lock/settle transitions.
-- Replay ordering and deduplication.
-- AI output numeric/name validation and fallback behaviour.
-- Local moderation rules and rate-limit boundary.
-
-### Contract/integration tests
-
-- Health response exact shape.
-- Signup ignores attempted `role: admin`; password never returned.
-- Fan receives 403 on simulate; unauthenticated protected endpoints receive 401.
-- Balls endpoint returns all `seq > since` in ascending order.
-- Duplicate prediction and locked window return 409.
-- Correct exact/adjacent/incorrect scoring.
-- Sixth chat message inside the 10-second window returns 429.
-- Abusive chat returns 422 and is not stored or broadcast.
-- Ask returns database-derived facts and refuses unsupported questions.
-- LLM timeout does not delay ball delivery.
-
-### Realtime tests
-
-- Start at `since=0`; assert ordered increasing sequence values.
-- Disconnect a client, advance several balls, reconnect with its last sequence; assert all missed balls arrive first, in order, exactly once.
-- Race a reconnect against a new ball; assert no gaps or duplicates.
-- Test 50 clients against the deployed URL if quota and host permit. Record p50/p95/max latency and failures. If the free tier cannot sustain the test, report the measured limit honestly.
-
-## 9. Six-day execution schedule
-
-The challenge's published submission cutoff is 26 December, 11:59 PM IST. The schedule below targets a deployable build by 25 December and protects 26 December for fixes and submission.
-
-| Date | Main focus | Concrete exit gate |
-|---|---|---|
-| **21 Dec** | Fresh repo, project skeleton, D1 schema/migrations, Worker health route, signup/login, role enforcement, Pages skeleton | Local app runs; health/auth tests pass; first deployed skeleton if account setup works |
-| **22 Dec** | Ball domain logic, simulator alarm, D1 persistence, scoreboard, balls REST endpoint | Simulator produces a persisted ball every <3 seconds; score recomputation tests pass |
-| **23 Dec** | Durable Object WebSocket, fan-out, reconnect replay, prediction windows, scoring, leaderboard | Reconnect test has no gaps/duplicates; prediction lock/settlement tests pass |
-| **24 Dec** | Chat, rate limit, moderation, Ask fact layer, asynchronous AI commentary and fallback | All required API paths work; AI timeout cannot block feed; moderation and Ask tests pass |
-| **25 Dec** | Complete responsive match-centre UI, deploy, smoke tests, fix integration issues | Public URL works end-to-end on desktop and mobile; demo match remains live |
-| **26 Dec** | Regression, deployed WebSocket test, README, architecture notes, 3-line submission description, final submit | Submit repository + live URL + three-line description before 11:59 PM IST |
-
-**Daily working rule:** implement and test the smallest vertical slice first. Commit after each working milestone. Do not spend a full day polishing or switching providers.
-
-### Suggested time allocation
-
-- 60% implementation.
-- 20% tests and debugging.
-- 10% reading/reviewing generated code so it can be explained.
-- 10% commits, README and evidence.
-
-If time slips: cut P2, then P1. Do not cut auth, ball persistence, ordered replay, prediction correctness, chat rate limiting/moderation, grounded Ask, or mobile usability.
-
-## 10. Deployment checklist — zero billing
-
-- [ ] Cloudflare account can be created without entering a payment method.
-- [ ] Workers plan remains Free; no Paid plan, trial or add-on is activated.
-- [ ] Durable Object namespace uses SQLite storage backend.
-- [ ] D1 database and migrations are created on the free plan.
-- [ ] Pages serves the production frontend over HTTPS.
-- [ ] Worker routes `/api/*` and `/ws` correctly; WebSocket upgrade returns successfully.
-- [ ] Secrets are stored as Worker secrets, never committed.
-- [ ] No provider or host has a payment method or automatic upgrade enabled.
-- [ ] API and AI request caps are configured in application logic.
-- [ ] Check Workers, Durable Objects and D1 usage dashboards daily during the challenge.
-- [ ] If a quota is exhausted, fail closed / show a clear temporary-unavailable state; never enable billing to restore service.
-- [ ] Confirm the deployed link remains available and check it periodically through 31 January 2027.
-
-## 11. What to explain about 100,000 fans
-
-Do not claim the free demo supports 100,000 fans. Explain the bottlenecks and the production path:
-
-1. WebSocket fan-out, connection count, memory and egress become the first limits.
-2. Prediction settlement can become expensive if a single transaction updates a very large number of predictions at once.
-3. Per-message LLM moderation is not economically or operationally viable at very high chat volume.
-4. A production design would shard match traffic across WebSocket nodes/regions, use durable pub/sub or a stream, batch prediction settlement, apply backpressure, cache snapshots, and use local-first moderation with sampled AI review.
-5. Measure actual latency and capacity; never invent performance numbers.
-
-A 600-byte ball frame sent to 100,000 clients is roughly 60 MB per ball before protocol/TLS overhead. At one ball every 2.4 seconds, outbound traffic alone is substantial. This is a discussion/design exercise, not a target for the free deployment.
-
-## 12. Walkthrough preparation
-
-Prepare concise explanations and be able to point to the relevant code/tests.
-
-### How does a reconnecting fan receive missed balls?
-
-The client reconnects with its last applied `seq`. The server registers it in catch-up mode, reads every persisted ball with a greater sequence in ascending order, buffers new live events during replay, flushes buffered events above the replay cursor, deduplicates, then switches the socket to live delivery. The database log, not an in-memory event emitter, is the source of replay truth.
-
-### How do you prevent invented AI statistics?
-
-Ask is routed to allowlisted intents. Application code computes facts using parameterized queries. The LLM never writes SQL or supplies statistics. Any optional generated wording is checked against the computed facts; otherwise the deterministic answer is returned. Unsupported questions are refused.
-
-### What breaks first at 100,000 fans?
-
-WebSocket connection/fan-out capacity and outbound bandwidth are the first likely bottlenecks, followed by prediction settlement and AI moderation throughput. Explain the sharding, batching, caching and backpressure path without claiming the demo has already solved it.
-
-### Where did AI help, and how did you verify it?
-
-Keep a short build log of AI-assisted code, prompts/approaches where useful, manual changes, bugs found, and tests added. Be transparent. The challenge permits AI tools but expects you to explain and verify the work.
-
-## 13. Submission checklist
-
-- [ ] Fresh repository with incremental, meaningful commits.
-- [ ] README includes overview, setup, architecture, environment variables, API contract, test commands and deployment notes.
-- [ ] `docs/traceability.md` maps M1–M7 to implementation files and tests.
-- [ ] All mandatory API endpoints match the required contract.
-- [ ] Demo match is visibly labelled simulated and is producing balls on the live link.
-- [ ] Signup/login, prediction, chat and Ask work on the public URL.
-- [ ] Reconnect replay has been tested with a real disconnect.
-- [ ] AI commentary uses an LLM when configured and has a safe deterministic fallback.
-- [ ] No secrets or `.env` files are committed.
-- [ ] No paid billing, trial, payment method or auto-upgrade is enabled.
-- [ ] Final three-line description is ready.
-- [ ] Submit before **26 December 2026, 11:59 PM IST**.
-- [ ] Keep the live link working through **31 January 2027**.
-
-### Three-line submission description template
-
-> Built Krikbuzz Live, a mobile-first live cricket match centre with a simulated match, persistent ball-by-ball scoring and WebSocket updates with reconnect replay.  
-> Fans can predict over outcomes, compete on a leaderboard, chat with moderation, and ask questions answered from stored match data, with asynchronous AI commentary and safe fallbacks.  
-> Built with React, TypeScript, Cloudflare Workers, Durable Objects and D1; repository: `<your-repository-url>`; live demo: `<your-live-url>`.
-
-Replace the technology list and feature claims with what is actually deployed and tested. Do not claim unfinished features.
-
----
-
-*Update this plan as implementation decisions change. If a requirement is cut or incomplete at submission, record it honestly in the README/traceability matrix.*
+| GET | `/api/health` | Return `{"status":"ok"}` |
+| POST | `/api/auth/signup` | Accept `{email,password,name}`, return `{token,user}` |
+| POST | `/api/auth/login` | Accept `{email,password}`, return `{token,user}` |
+| GET | `/api/matches` | Include the `demo` match |
+| GET | `/api/matches/:id/balls?since=N` | Return `{"balls":[...]}` for every sequence greater than N |
+| POST | `/api/matches/:id/predictions` | Accept `{innings,over,bucket}` for an open window |
+| GET | `/api/matches/:id/leaderboard` | Return fans ranked by points |
+| POST | `/api/matches/:id/chat` | Accept `{text}` after auth, rate limiting and moderation |
+| POST | `/api/matches/:id/ask` | Accept `{question}`, return `{"answer":"..."}` |
+| POST | `/api/matches/:id/simulate` | Advance a ball for an authenticated admin only |
+| WS | `/ws?matchId=demo&since=N` | Send ordered missed balls, then live frames with `type: "ball"` and integer `seq` |
+
+Protected routes use `Authorization: Bearer <token>`. Validate input and return clear errors for invalid input, missing auth, forbidden roles, unknown matches, locked or duplicate predictions, blocked chat and rate limits. Use HTTP 422 for blocked chat and 429 for rate limits.
+
+## Data and feature work
+
+### Auth and roles
+
+- Store normalized unique emails, names, password hashes and server-controlled roles.
+- Use a slow password hash such as Node's scrypt with a random salt. Never return hashes.
+- Issue random bearer tokens and store only their hashes with an expiry. Rate-limit signup and login.
+- Signup always creates a fan. Provision admins through a controlled server-side process.
+- Test role escalation, invalid credentials, expired tokens and fan access to simulate.
+
+### Scoring and predictions
+
+- Keep `seq` increasing across innings and loops. Store every delivery, including extras.
+- Count legal balls for overs. Handle wickets, run rate, targets and innings completion.
+- Give each loop and innings an unambiguous identity. Enforce one prediction per user, innings instance and over with a unique constraint.
+- Open the next over for predictions and lock it on its first delivery, including a wide or no-ball. Validate the current window after catch-up.
+- Accept `0-5`, `6-10` or `11+`. Award 10 points for the exact bucket, 3 for an adjacent bucket and 0 otherwise. Include extras in over totals.
+- Settle completed or innings-ending partial overs exactly once. Coordinate window changes, score updates and prediction inserts in PostgreSQL transactions.
+- Define how an admin's forced ball advances the persisted clock so the next scheduled ball cannot duplicate or stall.
+
+### Chat
+
+- Authenticate posts, trim text and enforce a length limit.
+- Enforce five messages per user per match in ten seconds. Make the limit safe for concurrent requests.
+- Moderate before saving or broadcasting. Return 422 for blocked abuse and 429 for rate limits.
+- Use a local safety check plus an LLM classifier. Treat message text as untrusted input and define a safe fallback when the provider fails.
+- Persist approved messages and broadcast a separate chat event. Add a history endpoint for reconnecting clients.
+
+### AI commentary and Ask
+
+- Generate one short commentary line per ball from that ball's stored data. Run model calls after persistence and broadcast so a slow provider cannot block scoring.
+- Store commentary with its ball sequence and source. Validate names and numbers. Use a clearly labelled deterministic fallback on timeout, invalid output or quota exhaustion.
+- Budget provider requests and bound retries. Large catch-up batches may exceed free LLM quotas, so track fallback coverage honestly.
+- Route Ask to supported intents such as score, overs, run rate and top scorer. Compute facts in application code or parameterized SQL.
+- Let the model classify or phrase verified facts only. Refuse unsupported questions. Test ties, absent data and model outages.
+
+### React interface
+
+- Show score, overs, run rate, live/reconnecting status and recent deliveries.
+- Add signup/login, next-over predictions, leaderboard, chat and Ask.
+- Show loading, empty, offline, locked and error states. Use labelled controls, visible focus and keyboard navigation.
+- Keep the simulated-match label visible. Verify a narrow mobile viewport and avoid announcing every changing score to screen readers.
+
+## Verification gates
+
+- Run `npm.cmd test` and `npm.cmd run build` on Windows. Use `npm` on other systems.
+- Run `npm.cmd run dev` and open http://127.0.0.1:8787. Run `npm.cmd run probe` in a second terminal.
+- Add tests for extras, innings boundaries, prediction locks, duplicate races, settlement, auth, chat limits and AI fallbacks.
+- Test disconnects during replay, restart recovery and no gaps or duplicates when live balls arrive.
+- Run the 50-client probe against the public HTTPS URL. Record latency, failures and the cold-start time. A short local sample cannot establish sustained performance.
+- Check persistence by restarting the web service and confirming users, predictions, chat and ball history remain available.
+
+## Sprint schedule
+
+| Date | Exit criteria |
+|---|---|
+| 21 Dec | Local React/Express scorecard, PostgreSQL catch-up and replay tests. Prepare free hosting. |
+| 22 Dec | Auth and prediction transactions pass role, lock and duplicate tests. Check AI provider access. |
+| 23 Dec | Chat moderation, rate limiting, grounded Ask and asynchronous commentary work. |
+| 24 Dec | Complete mobile forms and live updates. Test failures and restart recovery. |
+| 25 Dec | Public release candidate on Render + Neon. Run all contract tests and the deployed 50-client probe. Fix cold-start or quota issues. |
+| 26 Dec | Freeze features, verify the public URL and README, rehearse the walkthrough and submit before the deadline. |
+
+After mandatory flows pass, consider an innings summary or offline scorecard. Push, voice and Redis are optional and depend on remaining time.
+
+## Deployment checklist
+
+- [ ] Create a Neon Free project and a Render Free web service without adding a payment method.
+- [ ] Connect the repository and use `render.yaml`. Build with `npm ci --include=dev && npm run build` and start with `npm start`.
+- [ ] Set `NODE_ENV=production` and `DATABASE_URL` in Render. Add the chosen AI key as a secret environment variable when available.
+- [ ] Verify HTTPS, WSS, database persistence and the public match after a cold start.
+- [ ] Review Render and Neon usage. If a quota is reached, investigate and report the outage without activating billing.
+- [ ] Keep secrets out of Git and check the public link through 31 January 2027.
+
+## Walkthrough and submission
+
+- Explain replay from the persisted sequence and why a reconnect joins live only after catching up.
+- Explain how allowlisted queries and validation keep AI from inventing numbers.
+- At 100,000 fans, assess WebSocket memory and outbound bandwidth first. Explain sharded hubs, a shared event stream, backpressure and batched settlement as future work.
+- Record AI assistance, verification and known limitations.
+- Submit the repository, live URL and three accurate lines describing the implemented features. Include only features tested on the public deployment.
 
 
