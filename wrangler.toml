@@ -1,0 +1,11 @@
+﻿name = "krikbuzz-live"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+[assets]
+directory = "./public"
+[[durable_objects.bindings]]
+name = "MATCH"
+class_name = "Match"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Match"]

@@ -1,0 +1,38 @@
+﻿export function bucket(runs) {
+  return runs <= 5 ? '0-5' : runs <= 10 ? '6-10' : '11+'
+}
+export function points(pick, runs) {
+  const choices = ['0-5','6-10','11+']
+  if (!choices.includes(pick)) throw Error('Invalid bucket')
+  return [10,3,0][Math.abs(choices.indexOf(pick)-choices.indexOf(bucket(runs)))]
+}
+
+export function deliver(last, outcome) {
+  let {loop=1, innings=1, runs=0, wickets=0, legalBalls=0, target=null,
+       striker=1, partner=2, seq=0} = last || {}
+  if (last?.finished) {
+    if (innings === 2) loop++
+    target = innings === 1 ? runs+1 : null
+    innings = 3-innings
+    runs = wickets = legalBalls = 0
+    striker = 1
+    partner = 2
+  }
+  const over = Math.floor(legalBalls/6)+1
+  const team = innings === 1 ? 'Mumbai Kites' : 'Delhi Stars'
+  const batter = team.split(' ')[0]+' #'+striker
+  const legal = outcome !== 'Wd' && outcome !== 'Nb'
+  const wicket = outcome === 'W'
+  const batRuns = typeof outcome === 'number' ? outcome : 0
+  const total = legal ? batRuns : 1
+  runs += total
+  if (wicket) striker = ++wickets + 2
+  if (batRuns%2) [striker,partner] = [partner,striker]
+  if (legal && ++legalBalls%6 === 0) [striker,partner] = [partner,striker]
+  return {type:'ball', matchId:'demo', seq:seq+1, loop, innings, team, target,
+    over, batter, striker, partner, outcome, total, batRuns, wicket, legal,
+    runs, wickets, legalBalls, overs:Math.floor(legalBalls/6)+'.'+legalBalls%6,
+    runRate:legalBalls ? +(runs*6/legalBalls).toFixed(2) : 0,
+    finished:wickets===10 || legalBalls===120 || (target!==null && runs>=target),
+    timestamp:Date.now()}
+}
