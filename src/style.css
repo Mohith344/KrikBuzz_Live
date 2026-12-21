@@ -1,0 +1,14 @@
+*{box-sizing:border-box}
+body{margin:0;background:#edf1ec;color:#102c27;font:16px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:clamp(16px,4vw,32px)}
+header,.brand,.scoreline,.feed li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{justify-content:flex-start}.logo,.outcome{background:#d9ff81;color:#073b35;font-weight:800;border-radius:10px;padding:8px 12px}
+h1,h2,p{margin:0}h1,h2{font-size:1.2rem}header{margin-bottom:24px}
+.status{font-size:.85rem;border:1px solid #a8bcb1;border-radius:30px;padding:5px 12px}
+.scorecard{background:#073b35;color:#fff;border-radius:22px;padding:clamp(20px,5vw,32px);margin-bottom:24px}
+.eyebrow{font-size:.75rem;letter-spacing:.12em;color:#d9ff81;margin-bottom:10px}
+.scoreline{align-items:baseline;margin:8px 0}.scoreline strong{color:#d9ff81;font-size:clamp(48px,12vw,80px);line-height:1.1;letter-spacing:-.05em}
+.feed{list-style:none;padding:0;margin:8px 0}.feed li{padding:12px 0;border-bottom:1px solid #c9d5ce}
+.feed small{display:block;color:#3d5952}.outcome{min-width:38px;text-align:center}
+:focus-visible{outline:3px solid #16806c;outline-offset:3px}
+

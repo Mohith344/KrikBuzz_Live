@@ -1,54 +1,153 @@
-﻿import { DurableObject } from 'cloudflare:workers'
-import { deliver } from './domain.js'
+import express from 'express'
+import {createServer} from 'node:http'
+import {WebSocketServer, WebSocket} from 'ws'
+import {pathToFileURL} from 'node:url'
+import {openStore, INTERVAL} from './store.js'
 
-export default {
-  fetch(request, env) {
-    const {pathname,searchParams} = new URL(request.url)
-    if (request.method !== 'GET') return new Response(null,{status:405})
-    if (pathname === '/api/health') return Response.json({status:'ok'})
-    if (!['/api/matches','/api/matches/demo/balls','/ws'].includes(pathname)
-      || (pathname==='/ws' && searchParams.get('matchId')!=='demo'))
-      return new Response('Not found',{status:404})
-    return env.MATCH.getByName('demo').fetch(request)
-  }
+function cursor(value) {
+  if (value === undefined) return 0
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
+  const n = Number(value)
+  return Number.isSafeInteger(n) ? n : null
 }
 
-export class Match extends DurableObject {
-  constructor(ctx,env) {
-    super(ctx,env)
-    this.sql = ctx.storage.sql
-    this.sql.exec('CREATE TABLE IF NOT EXISTS balls(seq INTEGER PRIMARY KEY, body TEXT NOT NULL)')
-    this.latest = JSON.parse(this.sql.exec('SELECT body FROM balls ORDER BY seq DESC LIMIT 1').toArray()[0]?.body ?? 'null')
-    ctx.blockConcurrencyWhile(async ()=>{
-      if (await ctx.storage.getAlarm() === null) await this.schedule()
-    })
+export async function start({store, port=Number(process.env.PORT || 8787), dev=false, tick=true} = {}) {
+  store ??= await openStore()
+  const app = express()
+  const server = createServer(app)
+  const hub = new WebSocketServer({noServer:true})
+  const fans = new Set()
+  let tail = Promise.resolve(), timer, stopped = false
+  let published = (await store.latest())?.seq ?? 0
+  const serial = fn => {
+    const result = tail.then(fn)
+    tail = result.catch(() => {})
+    return result
   }
-  schedule() { return this.ctx.storage.setAlarm(Date.now()+2400) }
-  async alarm() {
-    await this.schedule()
-    const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
-    const ball = deliver(this.latest,outcomes[Math.floor(Math.random()*outcomes.length)])
-    const body = JSON.stringify(ball)
-    this.sql.exec('INSERT INTO balls VALUES(?,?)',ball.seq,body)
-    this.latest = ball
-    for (const socket of this.ctx.getWebSockets()) {
-      try { socket.send(body) } catch { socket.close(1011,'Reconnect') }
+  function send(socket, ball) {
+    if (socket.readyState !== WebSocket.OPEN) return
+    if (socket.bufferedAmount > 1024*1024) return socket.terminate()
+    socket.send(JSON.stringify(ball))
+  }
+  async function sync() {
+    if (Math.floor((Date.now()-store.startedAt)/INTERVAL) <= published) return
+    const last = await store.advance()
+    if (fans.size) {
+      while (published < last) {
+        const balls = await store.read(published,250)
+        for (const ball of balls) {
+          if (ball.seq > last) break
+          for (const socket of fans) send(socket,ball)
+          published = ball.seq
+        }
+        if (!balls.length) throw Error('Missing stored delivery')
+      }
     }
+    published = last
   }
-  fetch(request) {
-    const {pathname,searchParams} = new URL(request.url)
-    if (pathname==='/api/matches') return Response.json({matches:[{id:'demo',latest:this.latest}]})
-    const since = Number(searchParams.get('since') ?? 0)
-    if (!Number.isSafeInteger(since)||since<0) return new Response('Invalid since',{status:400})
-    const rows = this.sql.exec('SELECT body FROM balls WHERE seq > ? ORDER BY seq',since)
-    if (pathname!=='/ws') return Response.json({balls:Array.from(rows,row=>JSON.parse(row.body))})
-    if (request.headers.get('Upgrade')?.toLowerCase()!=='websocket') return new Response(null,{status:426})
-    const [client,server] = Object.values(new WebSocketPair())
-    // No await between replay and live membership. Alarm cannot interleave.
-    this.ctx.acceptWebSocket(server)
-    for (const row of rows) server.send(row.body)
-    return new Response(null,{status:101,webSocket:client})
+  function schedule() {
+    if (stopped || !tick || !fans.size || timer) return
+    const now = Date.now()
+    const next = store.startedAt + (Math.floor((now-store.startedAt)/INTERVAL)+1)*INTERVAL
+    timer = setTimeout(async () => {
+      timer = null
+      try { await serial(sync) } catch (error) { console.error('Simulation:',error) }
+      schedule()
+    },Math.max(10,next-now))
   }
-  webSocketMessage() {}
-  webSocketClose(socket,code,reason) { socket.close(code,reason) }
+
+  app.get('/api/health', (_req,res) => res.json({status:'ok'}))
+  app.get('/api/matches', async (_req,res) => {
+    const latest = await serial(async () => { await sync(); return store.latest() })
+    res.json({matches:[{id:'demo',latest}]})
+  })
+  app.get('/api/matches/:id/balls', async (req,res) => {
+    if (req.params.id !== 'demo') return res.sendStatus(404)
+    const since = cursor(req.query.since)
+    if (since === null) return res.status(400).json({error:'Invalid since'})
+    const balls = await serial(async () => { await sync(); return store.read(since) })
+    res.json({balls})
+  })
+  app.use('/api', (_req,res) => res.sendStatus(404))
+
+  server.on('upgrade', (req,socket,head) => {
+    const url = new URL(req.url,'http://localhost')
+    if (url.pathname !== '/ws') return
+    const since = cursor(url.searchParams.get('since') ?? undefined)
+    if (url.searchParams.get('matchId') !== 'demo' || since === null) {
+      socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')
+      return
+    }
+    serial(async () => {
+      await sync()
+      if (socket.destroyed) return
+      if (since > published) {
+        socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')
+        return
+      }
+      hub.handleUpgrade(req,socket,head, ws => {
+        ws.on('error', () => ws.terminate())
+        ws.on('close', () => {
+          fans.delete(ws)
+          if (!fans.size) { clearTimeout(timer); timer = null }
+        })
+        // Replay outside the broadcast queue, then join only at a matching cursor.
+        ;(async () => {
+          let after = since
+          while (ws.readyState === WebSocket.OPEN) {
+            const high = await serial(async () => { await sync(); return published })
+            while (after < high && ws.readyState === WebSocket.OPEN) {
+              const balls = await store.read(after,250)
+              if (!balls.length) throw Error('Missing stored delivery')
+              for (const ball of balls) {
+                if (ball.seq > high || ws.readyState !== WebSocket.OPEN) break
+                await new Promise((resolve,reject) =>
+                  ws.send(JSON.stringify(ball), error => error ? reject(error) : resolve()))
+                after = ball.seq
+              }
+            }
+            const joined = await serial(async () => {
+              await sync()
+              if (ws.readyState !== WebSocket.OPEN) return true
+              if (after !== published) return false
+              fans.add(ws)
+              schedule()
+              return true
+            })
+            if (joined) return
+          }
+        })().catch(() => ws.terminate())
+      })
+    }).catch(error => { console.error('WebSocket:',error); socket.destroy() })
+  })
+
+  let vite
+  if (dev) {
+    const {createServer: createVite} = await import('vite')
+    vite = await createVite({server:{middlewareMode:true,hmr:{server}},appType:'spa'})
+    app.use(vite.middlewares)
+  } else app.use(express.static('dist'))
+  app.use((error,_req,res,_next) => {
+    console.error(error)
+    res.status(500).json({error:'Server error'})
+  })
+  await new Promise((resolve,reject) => {
+    server.once('error',reject)
+    server.listen(port,'0.0.0.0',resolve)
+  })
+  return {server, close:async () => {
+    stopped = true
+    clearTimeout(timer)
+    for (const ws of hub.clients) ws.terminate()
+    await tail
+    await vite?.close()
+    await new Promise(resolve => server.close(resolve))
+    await store.close()
+  }}
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) throw Error('DATABASE_URL is required in production')
+  const {server} = await start({dev:process.argv.includes('--dev')})
+  console.log('Krikbuzz Live listening on port',server.address().port)
 }

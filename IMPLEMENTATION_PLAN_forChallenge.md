@@ -1,4 +1,39 @@
-﻿# Krikbuzz Live — Accelerated Implementation Plan
+# Krikbuzz Live — Current implementation plan
+
+## Decision
+
+Use React + Vite, Node.js + Express, native WebSockets through `ws`, and PostgreSQL. Deploy one free Render web service serving the React build. Use Neon Free for durable storage. Keep credentials in Render environment variables. No paid upgrades or cards.
+
+The simulator uses the persisted start time to calculate how many deliveries are due. While fans are connected it sends a new ball every 2.4 seconds. When no fans are connected, database writes stop. On the next match request or connection, missing deliveries are generated and persisted in order before replay. This catches up after Render sleeps or restarts. It cannot prove continuous background execution while asleep, so the challenge's always-live requirement remains a risk.
+
+## Status
+
+- [x] React scorecard and delivery feed
+- [x] Express health, match and ball-history endpoints
+- [x] PostgreSQL persistence, elapsed-time catch-up and ordered WebSocket replay
+- [x] Local restart and contract tests
+- [ ] Deploy to Render Free and Neon Free, then check cold start and 50-client fan-out
+- [ ] Auth, server-enforced fan/admin roles and admin simulate
+- [ ] Prediction windows, settlement and live leaderboard
+- [ ] Realtime chat, rate limits and moderation
+- [ ] LLM commentary, grounded Ask and AI moderation
+- [ ] Mobile/accessibility checks and error states
+- [ ] Bonus features after mandatory flows pass
+
+## Order of work
+
+1. Complete auth and prediction transactions. Test duplicate submissions, over locks and settlement.
+2. Add chat and AI. Keep model calls outside the live delivery path. Refuse unsupported statistics.
+3. Run contract tests and the 50-client probe against the public URL. Record results and test reconnects after a restart.
+4. Verify the submission link and rehearse the walkthrough. Target submission by 8 PM IST on 26 December, ahead of the 11:59 PM deadline recorded in the challenge plan.
+
+## Hosting and storage risks
+
+Render may take about a minute to wake after 15 minutes without inbound traffic. Its local files are temporary. Neon stores data across app restarts, subject to its free quotas. Catch-up writes all missed balls, so history still grows over time. Track storage and compute usage. Do not silently delete balls required by replay.
+
+The earlier Cloudflare proposal is retained below for reference. The current implementation and deployment instructions are in README.md.
+
+# Krikbuzz Live — Accelerated Implementation Plan
 
 > **Challenge:** AccioJob India AI Open — Round 2, Full Stack Developer / Build  
 > **Planning date:** 21 December 2026  
@@ -423,4 +458,5 @@ Replace the technology list and feature claims with what is actually deployed an
 ---
 
 *Update this plan as implementation decisions change. If a requirement is cut or incomplete at submission, record it honestly in the README/traceability matrix.*
+
 
