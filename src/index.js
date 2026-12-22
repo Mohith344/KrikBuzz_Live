@@ -29,9 +29,9 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     if (socket.bufferedAmount > 1024*1024) return socket.terminate()
     socket.send(JSON.stringify(ball))
   }
-  async function sync() {
-    if (Math.floor((Date.now()-store.startedAt)/INTERVAL) <= published) return
-    const last = await store.advance()
+  async function sync(force=false) {
+    if (!force && Math.floor((Date.now()-store.startedAt)/INTERVAL) <= published) return
+    const last = await store.advance(Date.now(),force)
     if (fans.size) {
       while (published < last) {
         const balls = await store.read(published,250)
@@ -67,6 +67,45 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     if (since === null) return res.status(400).json({error:'Invalid since'})
     const balls = await serial(async () => { await sync(); return store.read(since) })
     res.json({balls})
+  })
+  app.use('/api',express.json({limit:'8kb'}))
+  const {users} = store
+  const attempts = new Map()
+  let reset = Date.now()+60000
+  app.post(['/api/auth/signup','/api/auth/login'],(req,res,next)=>{
+    if (Date.now()>=reset) { attempts.clear(); reset=Date.now()+60000 }
+    const count = (attempts.get(req.ip) || 0)+1
+    attempts.set(req.ip,count)
+    if (count>20) return res.status(429).json({error:'Too many attempts. Retry in a minute.'})
+    next()
+  },users.authenticate)
+  app.post('/api/auth/logout',users.identify,async(req,res)=>{
+    await users.logout(req.sessionHash)
+    res.json({ok:true})
+  })
+  const match = '/api/matches/demo'
+  app.get(match+'/leaderboard',async(req,res)=>{
+    await serial(sync)
+    res.json({leaderboard:await users.leaderboard()})
+  })
+  app.get(match+'/predictions',users.identify,async(req,res)=>{
+    await serial(sync)
+    res.json({predictions:await users.history(req.user.id)})
+  })
+  app.post(match+'/predictions',users.identify,async(req,res)=>{
+    const {innings,over,bucket} = req.body || {}
+    if (![1,2].includes(innings) || !Number.isInteger(over) || over<1 || over>20 ||
+        !['0-5','6-10','11+'].includes(bucket))
+      return res.status(400).json({error:'Invalid prediction.'})
+    if (req.user.role!=='fan') return res.sendStatus(403)
+    const saved = await serial(async()=>{ await sync(); return store.predict(req.user.id,req.body) })
+    if (!saved) return res.status(409).json({error:'Over locked or already predicted.'})
+    res.json({innings,over,bucket})
+  })
+  app.post(match+'/simulate',users.identify,async(req,res)=>{
+    if (req.user.role!=='admin') return res.status(403).json({error:'Admin only.'})
+    const ball = await serial(async()=>{await sync(true); return store.latest()})
+    res.json({ball})
   })
   app.use('/api', (_req,res) => res.sendStatus(404))
 
@@ -128,6 +167,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     app.use(vite.middlewares)
   } else app.use(express.static('dist'))
   app.use((error,_req,res,_next) => {
+    if (error.status===400 || error.status===413) return res.status(error.status).json({error:'Invalid request body.'})
     console.error(error)
     res.status(500).json({error:'Server error'})
   })

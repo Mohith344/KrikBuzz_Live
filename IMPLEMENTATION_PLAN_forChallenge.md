@@ -35,8 +35,8 @@ Render serves both frontend and backend on the same origin. Vercel, Cloudflare W
 - [x] Local database restart and API tests
 - [x] Local 50-client probe passed for four balls, with 34 ms maximum measured delay in the recorded run
 - [ ] Deploy Render + Neon and test the public URL
-- [ ] Signup, login, roles and admin-only simulate
-- [ ] Prediction windows, scoring and leaderboard
+- [x] Signup, login, roles and admin-only simulate
+- [x] Prediction windows, scoring and leaderboard
 - [ ] Realtime chat, rate limits and AI moderation
 - [ ] LLM commentary and grounded Ask the Match
 - [ ] Complete mobile UI, accessibility and error states for all flows

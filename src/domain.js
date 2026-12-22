@@ -36,3 +36,9 @@ export function deliver(last, outcome) {
     finished:wickets===10 || legalBalls===120 || (target!==null && runs>=target),
     timestamp:Date.now()}
 }
+export function predictionWindow(ball) {
+  if (!ball) return {loop:1,innings:1,over:1}
+  if (ball.finished) return {loop:ball.loop + Number(ball.innings===2),innings:3-ball.innings,over:1}
+  if (ball.over===20) return null
+  return {loop:ball.loop,innings:ball.innings,over:ball.over+1}
+}

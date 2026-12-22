@@ -1,6 +1,7 @@
 import {mkdir} from 'node:fs/promises'
 import {dirname} from 'node:path'
-import { deliver } from './domain.js'
+import { deliver, points, predictionWindow } from './domain.js'
+import {accounts} from './accounts.js'
 
 export const INTERVAL = 2400
 const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
@@ -44,7 +45,8 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
     await query('CREATE TABLE IF NOT EXISTS balls (seq bigint PRIMARY KEY, body jsonb NOT NULL)')
     await query("INSERT INTO match_clock VALUES ('demo', $1) ON CONFLICT DO NOTHING",[now])
     const [{started_at}] = await query("SELECT started_at FROM match_clock WHERE id='demo'")
-    const startedAt = Number(started_at)
+    const users = await accounts(query)
+    let startedAt = Number(started_at)
     const latest = async () => (await query('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body ?? null
     const read = async (since, limit) => {
       const rows = limit === undefined
@@ -52,27 +54,56 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
         : await query('SELECT body FROM balls WHERE seq > $1 ORDER BY seq LIMIT $2',[since,limit])
       return rows.map(row => row.body)
     }
-    const advance = async (time=Date.now()) => {
+    const advance = async (time=Date.now(),force=false) => {
       const due = Math.max(0,Math.floor((time-startedAt)/INTERVAL))
       let last
       do {
         last = await transaction(async tx => {
           let ball = (await tx('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body ?? null
           const values = [], params = []
-          while ((ball?.seq ?? 0) < due && values.length < 250) {
+          const pending = await tx('SELECT * FROM predictions WHERE points IS NULL')
+          while (((ball?.seq ?? 0) < due || force) && values.length < 250) {
+            const forced = (ball?.seq ?? 0) >= due
+            const previous = ball
             ball = deliver(ball,outcome((ball?.seq ?? 0)+1))
-            ball.timestamp = startedAt + ball.seq*INTERVAL
+            ball.overRuns = ball.total + (previous && !previous.finished && previous.over===ball.over ? previous.overRuns ?? 0 : 0)
+            if (ball.finished || (ball.legal && ball.legalBalls%6===0)) {
+              for (const p of pending) {
+                if (p.loop===ball.loop && p.innings===ball.innings && p.over_no===ball.over)
+                  await tx('UPDATE predictions SET points=$1 WHERE fan=$2 AND loop=$3 AND innings=$4 AND over_no=$5 AND points IS NULL',
+                    [points(p.bucket,ball.overRuns),p.fan,p.loop,p.innings,p.over_no])
+              }
+            }
+            ball.timestamp = forced ? time : startedAt + ball.seq*INTERVAL
             const i = params.length
             params.push(ball.seq,JSON.stringify(ball))
             values.push('($'+(i+1)+',$'+(i+2)+'::jsonb)')
+            if (forced) {
+              await tx("UPDATE match_clock SET started_at=$1 WHERE id='demo'",[time-ball.seq*INTERVAL])
+              break
+            }
           }
           if (values.length) await tx('INSERT INTO balls (seq,body) VALUES '+values.join(','),params)
           return ball?.seq ?? 0
         })
-      } while (last < due)
+      } while (last < due || (force && last===due))
+      if (force) startedAt = time-last*INTERVAL
       return last
     }
-    return {startedAt,latest,read,advance,close}
+    async function predict(id,pick) {
+      return transaction(async tx => {
+        const ball = (await tx('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body
+        const window = predictionWindow(ball)
+        if (Date.now() >= startedAt+((ball?.seq ?? 0)+1)*INTERVAL ||
+            !window || window.innings!==pick.innings || window.over!==pick.over ||
+            (pick.loop!==undefined && pick.loop!==window.loop)) return false
+        const rows = await tx(`INSERT INTO predictions(fan,loop,innings,over_no,bucket)
+          VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING fan`,
+          [id,window.loop,window.innings,window.over,pick.bucket])
+        return rows.length===1
+      })
+    }
+    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict}
   } catch (error) {
     await close()
     throw error

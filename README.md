@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A mobile-first cricket match centre. The current implementation includes the simulated scorecard, persistent delivery history and ordered WebSocket replay. Authentication, predictions, chat and AI remain on the sprint board.
+A mobile-first cricket match centre. The current implementation includes the simulated scorecard, persistent delivery history and ordered WebSocket replay. Fans can sign up, predict next-over runs and follow the leaderboard. Chat and AI remain on the sprint board.
 
 ## Run locally
 
@@ -28,6 +28,10 @@ Render Free can sleep after 15 minutes without inbound traffic and may take abou
 
 ## API and replay
 
+- `POST /api/auth/signup` with name, email and password (8–256 characters), or `POST /api/auth/login` with email and password. Send the returned token as `Authorization: Bearer <token>`. Sessions expire after seven days. Use `POST /api/auth/logout` to revoke the current token.
+- `GET /api/matches/demo/predictions` returns your 12 most recent picks. POST to the same path with innings, over, bucket (0-5, 6-10 or 11+) and optionally loop. Picks lock on the first delivery, including extras. Exact picks earn 10 points, adjacent picks earn 3 and others earn 0.
+- `GET /api/matches/demo/leaderboard` returns the top 50 fans with settled picks across all loops.
+- `POST /api/matches/demo/simulate` requires an admin token. Each forced delivery restarts the interval. Only promote a verified operator through a trusted database console with `UPDATE fans SET role='admin' WHERE id=<verified_id>`. Signup always creates a fan.
 - `GET /api/health`
 - `GET /api/matches`
 - `GET /api/matches/demo/balls?since=123`

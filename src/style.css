@@ -1,14 +1,122 @@
 *{box-sizing:border-box}
-body{margin:0;background:#edf1ec;color:#102c27;font:16px/1.5 system-ui,sans-serif}
-main{max-width:680px;margin:auto;padding:clamp(16px,4vw,32px)}
-header,.brand,.scoreline,.feed li{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{justify-content:flex-start}.logo,.outcome{background:#d9ff81;color:#073b35;font-weight:800;border-radius:10px;padding:8px 12px}
-h1,h2,p{margin:0}h1,h2{font-size:1.2rem}header{margin-bottom:24px}
-.status{font-size:.85rem;border:1px solid #a8bcb1;border-radius:30px;padding:5px 12px}
-.scorecard{background:#073b35;color:#fff;border-radius:22px;padding:clamp(20px,5vw,32px);margin-bottom:24px}
-.eyebrow{font-size:.75rem;letter-spacing:.12em;color:#d9ff81;margin-bottom:10px}
-.scoreline{align-items:baseline;margin:8px 0}.scoreline strong{color:#d9ff81;font-size:clamp(48px,12vw,80px);line-height:1.1;letter-spacing:-.05em}
-.feed{list-style:none;padding:0;margin:8px 0}.feed li{padding:12px 0;border-bottom:1px solid #c9d5ce}
-.feed small{display:block;color:#3d5952}.outcome{min-width:38px;text-align:center}
-:focus-visible{outline:3px solid #16806c;outline-offset:3px}
-
+:root{font:15px "Segoe UI",Arial,sans-serif;color:#101e32;background:#eff4f5;--teal:#00545a;--blue:#164ff0;--muted:#57677d;--rule:1px solid #e3eaee;--sport:italic 800 26px/1 "Barlow Condensed",sans-serif}
+body,h1,h2,h3{margin:0}
+body{background:linear-gradient(#c4dddd,transparent 300px);min-height:100vh}
+button,input{font:inherit;color:inherit}
+button,h1,h3,.line,.row,.team,.over,nav,.choices{display:flex;align-items:center;gap:10px}
+button{cursor:pointer;justify-content:center;border:none;background:none;padding:0;font-weight:700;min-height:44px}
+button:disabled{cursor:default}
+button:hover:enabled{filter:brightness(.9)}
+:focus-visible{outline:3px solid #ef9216;outline-offset:3px}
+.wrap{width:min(1060px,92%);margin:auto}
+.line{justify-content:space-between}
+header,.banner{background:repeating-radial-gradient(ellipse at 85% 240%,transparent 0 36px,#ffffff10 37px 38px,transparent 39px 62px),linear-gradient(112deg,#126268,#003d44);color:white}
+header{border-radius:0 0 24px 24px;box-shadow:0 10px 24px #0a41442b}
+header .line{height:84px}
+h1,nav button,.team h2,.total{font:var(--sport);text-transform:uppercase}
+h1{font-size:34px;gap:5px}
+em{color:#a3f5d6}
+.ball{display:inline-block;width:1em;aspect-ratio:1;border-radius:50%;background:currentColor;position:relative;transform:rotate(32deg);margin-right:6px;overflow:hidden}
+.ball:before{content:'';position:absolute;width:13%;left:37%;height:120%;top:-10%;border-inline:.055em dashed var(--teal);background:linear-gradient(90deg,transparent 38%,var(--teal) 39% 61%,transparent 62%)}
+header button{background:#002e35a8;border-radius:30px;padding:0 18px}
+header button span{max-width:24vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+svg{width:20px;height:20px}
+nav{gap:38px;margin:22px 0}
+nav button{color:var(--muted);border-bottom:4px solid transparent;padding-bottom:5px}
+nav [aria-pressed=true]{border-color:currentColor;color:#121e29}
+.layout{display:grid;grid-template-columns:1.55fr 1fr;gap:22px;align-items:start;padding-bottom:50px}
+.panel,dialog{background:white;border-radius:16px;box-shadow:0 8px 24px #153a4810,0 1px 3px #1839450a;overflow:hidden}
+.score,.list,.body,form{padding:24px}
+.meta,small,p,.banner span{font-size:14px;color:var(--muted)}
+.meta{justify-content:start;font-weight:600;margin-bottom:15px}
+.meta span:last-child,.total,.row>:last-child{margin-left:auto}
+.status{background:#fff2df;color:#955100;border-radius:6px;padding:5px 9px;font-weight:800;text-transform:uppercase;font-size:12px}
+.Live{background:#d5f9eb;color:#00754f}
+.Live:before{content:'';display:inline-block;background:#009965;border-radius:100%;width:8px;height:8px;margin-right:6px}
+.team{position:relative;min-height:70px}
+.team:before{content:'';position:absolute;left:-24px;width:5px;height:78%;background:#ec531c;border-radius:5px}
+.team:nth-child(2):before{background:#1957ee}
+.badge{width:46px;height:52px}
+.team h2{font-size:30px}
+.bat{width:8px;height:21px;border-radius:2px;background:#006965;transform:rotate(35deg);box-shadow:0 8px 0 -2px #006965}
+.total{font-size:40px}
+.total small{font:600 15px "Segoe UI",sans-serif;text-transform:none}
+.summary{color:var(--teal);margin:18px 0}
+.summary span{color:var(--muted)}
+.over{border-top:var(--rule);padding-top:18px;flex-wrap:wrap}
+.over b{margin-right:6px}
+.result{display:inline-grid;place-items:center;font-weight:700;border-radius:50%;background:#ebf0f5;width:32px;height:32px;font-size:14px}
+.empty{background:none;border:1px dashed #b5c4cd}
+.r4,.r6,.rW{background:var(--blue);color:white}
+.r6{background:#00845e}
+.rW{background:#d42d39}
+.rWd,.rNb{background:#fff0ce;color:#865000}
+.predict{grid-area:1/2}
+.banner{padding:20px 24px;position:relative;overflow:hidden}
+.banner .ball{position:absolute;right:-14px;bottom:-20px;color:#7cddd1;font-size:100px;box-shadow:0 0 0 8px #ffffff16,0 0 0 19px #ffffff0c}
+.banner span{display:block;color:#bcebe6;margin-top:7px}
+h3{font-size:20px;letter-spacing:-.5px}
+h3 svg{color:var(--teal);width:23px;height:23px}
+.banner svg{color:#93ffda}
+.choices{margin:16px 0}
+.choices button,input{border:1px solid #cdd8e0;border-radius:9px;flex:1;font-size:17px}
+.choices [aria-pressed=true]{color:var(--blue);background:#edf4ff;box-shadow:inset 0 0 0 2px}
+.primary{background:var(--blue);border-radius:9px;width:100%;color:white;min-height:47px}
+.primary:disabled{background:#e7eff1;color:#39575c}
+.body small{display:block;text-align:center;font-size:13px;margin-top:12px}
+.list{padding-bottom:10px}
+.list h3{padding:0 0 16px}
+.list .line small{margin-bottom:16px}
+.row,.link{border-top:var(--rule);min-height:58px;gap:16px}
+.row>:first-child{color:var(--muted);min-width:34px}
+.row strong,h2{overflow-wrap:anywhere}
+.link{color:var(--blue);width:100%;min-height:50px}
+dialog{border:0;width:min(400px,94%);padding:0;color:inherit;overflow:auto}
+dialog::backdrop{background:#01182799}
+label,input{display:block;width:100%}
+label{margin:16px 0;font-weight:600}
+input{padding:12px;margin-top:6px;font-weight:400}
+form .link{margin-top:12px;border:none}
+[role=alert]{color:#a61c27}
+@media(max-width:960px){
+.layout{grid-template-columns:1.32fr 1fr;gap:14px}
+.score,.list,.body,.banner{padding:16px}
+.team:before{left:-16px}
+.team h2{font-size:24px}
+.total{font-size:32px}
+.badge{width:36px}
+.banner .ball{font-size:78px}
+h3{font-size:18px}
+}
+@media(max-width:790px){
+.wrap{max-width:570px}
+.layout{display:flex;flex-direction:column;align-items:stretch}
+.feed{order:2}
+.layout:has(.feed) .list:not(.feed){order:3}
+header .line{height:68px}
+header{border-radius:0 0 17px 17px}
+header button{padding:0 12px;font-size:14px;gap:6px}
+h1{font-size:27px}
+nav{justify-content:space-between;gap:6px;margin:13px 0}
+nav button{font-size:clamp(19px,6.2vw,26px);padding-bottom:0}
+.panel{border-radius:12px}
+.team{min-height:54px;gap:7px}
+.team h2{font-size:clamp(18px,5.7vw,26px)}
+.total{font-size:clamp(24px,7.5vw,34px)}
+.total small,.meta,small,.summary{font-size:13px}
+.meta{margin-bottom:9px;gap:6px}
+.summary{margin:10px 0 14px}
+.over{gap:6px;padding-top:13px;font-size:13px}
+.result{width:clamp(25px,7.3vw,32px);height:auto;aspect-ratio:1;font-size:13px}
+.row{gap:10px;font-size:14px}
+.choices{margin:12px 0}
+.banner{padding-block:14px}
+}
+@media(max-width:370px){
+.badge{width:28px}
+.bat{display:none}
+.meta,.status,.summary,.total small{font-size:11px}
+.over{gap:4px}
+.banner .ball{font-size:65px}
+.body small{font-size:12px}
+}
