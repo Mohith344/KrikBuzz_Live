@@ -9,7 +9,7 @@ const match = '/api/matches/demo/'
 async function api(path,body,token) {
   const response = await fetch(path,{method:body?'POST':'GET',
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
-    body:JSON.stringify(body)})
+    body:body == null ? undefined : JSON.stringify(body)})
   const data = await response.json()
   if (!response.ok) throw Object.assign(Error(data.error),{status:response.status})
   return data
