@@ -14,10 +14,10 @@ export function gemini({key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_
     day.push(time)
     try {
       const response = await request(endpoint,{
-        method:'POST',redirect:'error',signal:AbortSignal.timeout(3500),
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(background?15000:3500),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
         body:JSON.stringify({model,messages:[{role:'system',content:instruction},
-          {role:'user',content:JSON.stringify(data)}],reasoning_effort:'minimal',max_tokens:128})
+          {role:'user',content:JSON.stringify(data)}],reasoning_effort:'minimal',max_tokens:background?1200:128})
       })
       if (!response.ok) {
         pause = time+60000

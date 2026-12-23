@@ -1,9 +1,5 @@
 const outcomes = {W:'Wicket!',Wd:'Wide, one extra.',Nb:'No ball, one extra.',0:'Dot ball.',1:'One run.',2:'Two runs.',3:'Three runs.',4:'Four!',6:'Six!'}
 
-export function localLine(ball) {
-  return {text:outcomes[ball.outcome]+' '+ball.team+' '+ball.runs+'/'+ball.wickets+'.',source:'local'}
-}
-
 // Only accept a rearrangement of the verified phrases. No new names, numbers or claims.
 async function phrase(ai,parts,background=false) {
   const fallback = {text:parts.join(' · '),source:'local'}
@@ -11,11 +7,6 @@ async function phrase(ai,parts,background=false) {
   const output = await ai.complete('Compose a concise cricket update from these phrases. Lead with the most relevant detail. Return every phrase exactly once, unmodified, separated by " · ". No other text.',parts,background)
   if (!output || JSON.stringify(output.split(' · ').sort())!==JSON.stringify([...parts].sort())) return fallback
   return {text:output,source:'gemini'}
-}
-
-export async function commentary(ai,b) {
-  const result = await phrase(ai,[outcomes[b.outcome],b.batter,b.team+' '+b.runs+'/'+b.wickets],true)
-  return result.source==='gemini'?result:localLine(b)
 }
 
 export async function answer(ai,question,b,leaders) {

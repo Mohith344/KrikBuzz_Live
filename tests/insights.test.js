@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deliver} from '../src/domain.js'
-import {answer,commentary} from '../src/match-insights.js'
+import {answer} from '../src/match-insights.js'
 
 test('verified phrases reject invented facts, handle ties and missing data',async()=>{
   const b = deliver(null,4)
   const bad = {enabled:true,complete:async()=>'Delhi 899/2'}
-  assert.equal((await commentary(bad,b)).source,'local')
+
   assert.match((await answer(bad,'Score?',b)).answer,/Mumbai Kites 4\/0/)
   assert.match((await answer(bad,'Score?',null)).answer,/No deliveries/)
   assert.match((await answer(bad,'Weather?',b)).answer,/I can answer/)
@@ -27,7 +27,5 @@ test('Ask uses persisted batting runs and stored commentary survives replay',asy
   const rows = await store.leaders(ball)
   assert.ok(rows[0].runs>0)
   assert.equal(ball.commentary.source,'local')
-  const line = {text:'Four!',source:'gemini'}
-  await store.annotate(ball.seq,line)
-  assert.deepEqual((await store.read(79))[0].commentary,line)
+  assert.deepEqual((await store.read(79))[0].commentary,ball.commentary)
 })

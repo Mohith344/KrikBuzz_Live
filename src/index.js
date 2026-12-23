@@ -2,10 +2,11 @@ import express from 'express'
 import {createServer} from 'node:http'
 import {WebSocketServer, WebSocket} from 'ws'
 import {pathToFileURL} from 'node:url'
-import {openStore, INTERVAL} from './store.js'
+import {openStore, INTERVAL, nextDelivery} from './store.js'
 import {limiter,localBlock} from './chat.js'
 import {gemini,moderate} from './gemini.js'
-import {answer,commentary} from './match-insights.js'
+import {answer} from './match-insights.js'
+import {commentaryQueue} from './commentary.js'
 
 function cursor(value) {
   if (value === undefined) return 0
@@ -20,16 +21,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   const server = createServer(app)
   const hub = new WebSocketServer({noServer:true})
   const fans = new Set()
-  const pending = new Set()
-  function enrich(ball) {
-    if (!ai.enabled || pending.size>=2) return
-    const task = commentary(ai,ball).then(async line=>{
-      if (line.source!=='gemini') return
-      await store.annotate(ball.seq,line)
-      for (const socket of fans) send(socket,{type:'commentary',seq:ball.seq,line})
-    }).catch(()=>console.warn('Using local commentary')).finally(()=>pending.delete(task))
-    pending.add(task)
-  }
+  const commentary = commentaryQueue(ai,nextDelivery)
   let tail = Promise.resolve(), timer, stopped = false
   let published = (await store.latest())?.seq ?? 0
   const serial = fn => {
@@ -44,14 +36,14 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   }
   async function sync(force=false) {
     if (!force && Math.floor((Date.now()-store.startedAt)/INTERVAL) <= published) return
-    const last = await store.advance(Date.now(),force)
+    const last = await store.advance(Date.now(),force,commentary.line)
     if (fans.size) {
       while (published < last) {
         const balls = await store.read(published,250)
         for (const ball of balls) {
           if (ball.seq > last) break
           for (const socket of fans) send(socket,ball)
-          if (ball.seq===last) enrich(ball)
+          if (ball.seq===last) commentary.prepare(ball)
           published = ball.seq
         }
         if (!balls.length) throw Error('Missing stored delivery')
@@ -190,6 +182,11 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
               await sync()
               if (ws.readyState !== WebSocket.OPEN) return true
               if (after !== published) return false
+              if (!fans.size && ai.enabled) {
+                const latest = await store.latest()
+                if (ws.readyState !== WebSocket.OPEN) return true
+                commentary.prepare(latest)
+              }
               fans.add(ws)
               schedule()
               return true
@@ -221,7 +218,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     clearTimeout(timer)
     for (const ws of hub.clients) ws.terminate()
     await tail
-    await Promise.allSettled(pending)
+
     await vite?.close()
     await new Promise(resolve => server.close(resolve))
     await store.close()

@@ -3,7 +3,7 @@ import {dirname} from 'node:path'
 import { deliver, points, predictionWindow, resolveBatter } from './domain.js'
 import {accounts} from './accounts.js'
 import {chatStore} from './chat.js'
-import {localLine} from './match-insights.js'
+import {localLine} from './commentary.js'
 
 export const INTERVAL = 2400
 const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
@@ -12,6 +12,10 @@ function outcome(seq) {
   let x = Math.imul(seq ^ (seq >>> 16), 0x45d9f3b)
   x = Math.imul(x ^ (x >>> 16), 0x45d9f3b)
   return outcomes[((x ^ (x >>> 16)) >>> 0) % outcomes.length]
+}
+
+export function nextDelivery(previous) {
+  return deliver(previous,outcome((previous?.seq ?? 0)+1))
 }
 
 export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg', now = Date.now()} = {}) {
@@ -65,7 +69,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
         : await query('SELECT body FROM balls WHERE seq > $1 ORDER BY seq LIMIT $2',[since,limit])
       return rows.map(row => present(row.body))
     }
-    const advance = async (time=Date.now(),force=false) => {
+    const advance = async (time=Date.now(),force=false,line=localLine) => {
       const due = Math.max(0,Math.floor((time-startedAt)/INTERVAL))
       let last
       do {
@@ -76,8 +80,8 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
           while (((ball?.seq ?? 0) < due || force) && values.length < 250) {
             const forced = (ball?.seq ?? 0) >= due
             const previous = ball
-            ball = deliver(ball,outcome((ball?.seq ?? 0)+1))
-            ball.commentary = localLine(ball)
+            ball = nextDelivery(ball)
+            ball.commentary = line(ball)
             ball.overRuns = ball.total + (previous && !previous.finished && previous.over===ball.over ? previous.overRuns ?? 0 : 0)
             if (ball.finished || (ball.legal && ball.legalBalls%6===0)) {
               for (const p of pending) {
@@ -128,9 +132,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       const best = Math.max(0,...totals.values())
       return [...totals].filter(([,runs])=>runs>0 && runs===best).map(([batter,runs])=>({batter,runs}))
     }
-    const annotate = (seq,line)=>query(`UPDATE balls SET body=jsonb_set(body,'{commentary}',$2::jsonb)
-      WHERE seq=$1`,[seq,JSON.stringify(line)])
-    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat,leaders,annotate}
+    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat,leaders}
   } catch (error) {
     await close()
     throw error
