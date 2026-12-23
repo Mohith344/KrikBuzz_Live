@@ -63,6 +63,9 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   }
 
   app.get('/api/health', (_req,res) => res.json({status:'ok'}))
+  app.get('/api/time', (_req,res) => {
+    res.set('Cache-Control','no-store').json({serverMs:Date.now()})
+  })
   app.get('/api/matches', async (_req,res) => {
     const latest = await serial(async () => { await sync(); return store.latest() })
     res.json({matches:[{id:'demo',latest}]})
