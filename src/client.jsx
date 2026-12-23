@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import {CircleUserRound, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
 import {predictionWindow} from './domain.js'
+import {MessageCircle,Send,MessagesSquare} from 'lucide-react'
 import './style.css'
 
 const match = '/api/matches/demo/'
@@ -85,7 +86,61 @@ function Account({session,save,close}) {
   </dialog>
 }
 
+function mergeMessages(previous,incoming) {
+  const messages = new Map([...previous,...incoming].map(m=>[m.id,m]))
+  return [...messages.values()].sort((a,b)=>b.id-a.id).slice(0,50)
+}
+
+function Conversation({chat,session,signIn,messages,mode,receive,status}) {
+  const [draft,write] = useState('')
+  const [result,setResult] = useState(null)
+  const [error,report] = useState('')
+  const [busy,setBusy] = useState(false)
+  const limit = chat?280:240
+  async function submit(event) {
+    event.preventDefault()
+    if (!session) return signIn()
+    if (busy || !draft.trim()) return
+    setBusy(true)
+    report('')
+    try {
+      const data = await api(match+(chat?'chat':'ask'),chat?{text:draft}:{question:draft},session.token)
+      if (chat) receive(prev=>mergeMessages(prev,[data.message]))
+      else setResult({...data,question:draft})
+      write('')
+    } catch(err) {
+      report(err.message)
+      if (err.status===401) signIn()
+    } finally {setBusy(false)}
+  }
+  return <section className="panel conversation">
+    <div className="banner"><h3>{chat?<><MessageCircle/>Match chat</>:<><MessagesSquare/>Ask the match</>}</h3>
+      <span>{chat?'Public room · Latest first':'Answers from the current innings'}</span></div>
+    <form onSubmit={submit}>
+      {!chat && <div className="prompts">{['Top scorer?','Run rate?','Target?','Last ball?'].map(q=>
+        <button type="button" key={q} onClick={()=>write(q)} disabled={busy}>{q}</button>)}</div>}
+      {chat && <p>{mode==='gemini'?'Gemini reviews messages. ':mode==='local'?'Local filter active. ':''}Keep it friendly. Leave out personal details.</p>}
+      <label>{chat?'Message':'Your question'}
+        <input maxLength={limit} value={draft} disabled={busy} onChange={e=>write(e.target.value)}
+          placeholder={chat?'Cheer for your team…':'Who has the most runs?'}/></label>
+      <button className="primary" disabled={busy || (session && !draft.trim()) || status!=='Live' || (chat&&!mode)}>
+        {busy?'Sending…':!session?'Sign in to '+(chat?'chat':'ask'):<><Send/>{chat?'Send message':'Ask question'}</>}</button>
+      {error && <p role="alert">{error}</p>}
+      {result && <article role="status"><strong>{result.question}</strong><p>{result.answer}</p>
+        <small>Ball #{result.seq ?? '–'} · {result.source==='gemini'?'Gemini':'Local'}</small></article>}
+    </form>
+    {chat && <div className="messages">
+      {!mode && <p>{mode===false?'Chat unavailable. Reopen Chat to retry.':'Loading chat…'}</p>}
+      {mode && !messages.length && <p>Start the conversation.</p>}
+      {messages.map(m=><article key={m.id}><div className="line"><strong>{m.name}</strong>
+        <small>{new Date(m.created).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></div>{m.text}</article>)}
+    </div>}
+  </section>
+}
+
 function MatchCentre() {
+  const [messages,receive] = useState([])
+  const [mode,setMode] = useState(null)
   const [status,setStatus] = useState('Connecting')
   const [latest,setLatest] = useState(null)
   const [balls,setBalls] = useState([])
@@ -107,6 +162,13 @@ function MatchCentre() {
         socket.onopen = () => setStatus('Live')
         socket.onmessage = event => {
           const ball = JSON.parse(event.data)
+          if (ball.type==='chat') return receive(prev=>mergeMessages(prev,[ball.message]))
+          if (ball.type==='commentary') {
+            const apply = b=>b?.seq===ball.seq?{...b,commentary:ball.line}:b
+            setLatest(apply)
+            setBalls(prev=>prev.map(apply))
+            return
+          }
           if (ball.type !== 'ball' || ball.seq <= cursor.current) return
           if (ball.seq !== cursor.current+1) return socket.close()
           cursor.current = ball.seq
@@ -128,6 +190,18 @@ function MatchCentre() {
 
 
   const [tab,select] = useState('Match')
+  const conversation = tab==='Chat' || tab==='Ask'
+  useEffect(()=>{
+    if (tab!=='Chat' || status!=='Live') return
+    let current = true
+    setMode(null)
+    api(match+'chat').then(data=>{
+      if (!current) return
+      setMode(data.moderation)
+      receive(prev=>mergeMessages(prev,data.messages))
+    }).catch(()=>{if(current) setMode(false)})
+    return ()=>{current=false}
+  },[tab,status])
   const [session,setSession] = useState(()=>JSON.parse(sessionStorage.getItem('fan')))
   const [modal,open] = useState(false)
   const [board,rank] = useState(null)
@@ -183,20 +257,23 @@ function MatchCentre() {
       <button onClick={()=>open(true)}><CircleUserRound/><span>{session?.user.name ?? 'Sign in'}</span></button>
     </div></header>
     <main className="wrap">
-      <nav>{['Match','Predictions','Rankings'].map(name=>
+      <nav>{['Match','Predictions','Rankings','Chat','Ask'].map(name=>
         <button key={name} aria-pressed={tab===name} onClick={()=>change(name)}>{name}</button>)}</nav>
       <div className="layout">
         <Score ball={latest} balls={balls} status={status}/>
-        {tab==='Match' && <section className="panel list feed">
+        {conversation && <Conversation key={tab} chat={tab==='Chat'} session={session} status={status}
+          signIn={()=>{save(null);open(true)}} messages={messages} mode={mode} receive={receive}/>}
+        {(tab==='Match'||conversation) && <section className="panel list feed">
           <div className="line"><h3><Activity/>Recent deliveries</h3><small>Latest first</small></div>
           {!balls.length && <p>{status==='Reconnecting'?'Connection lost. Retrying…':'Loading deliveries…'}</p>}
           {balls.map(b=><div key={b.seq} className="row">
             <b>{b.legal?b.overs:(b.over-1)+'.'+(b.legalBalls%6+1)}</b>
-            <Result value={b.outcome}/><strong>{b.batter}</strong>
-            <small>{{W:'Wicket',Nb:'No ball',Wd:'Wide',0:'Dot ball',1:'1 run',4:'Four!',6:'Six!'}[b.outcome] ?? b.total+' runs'}</small>
+            <Result value={b.outcome}/><div className="delivery"><strong>{b.batter}</strong>
+            <small>{b.commentary?.text ?? String(b.outcome)}</small></div>
+            <small>{b.commentary?.source==='gemini'?'Gemini':'Local'}</small>
           </div>)}
         </section>}
-        {tab!=='Rankings' && <section className="panel predict">
+        {!conversation && tab!=='Rankings' && <section className="panel predict">
           <div className="banner"><h3><Target/>Predict the next over</h3>
             <span>{next?'Innings '+next.innings+' · Over '+next.over:'Final over'}</span><i className="ball"/></div>
           <div className="body">
@@ -216,7 +293,7 @@ function MatchCentre() {
           {history.map(p=><div className="row" key={[p.loop,p.innings,p.over].join('-')}>
             <span>Match {p.loop} · Inn {p.innings} · Over {p.over}</span><b>{p.bucket}</b>
             <strong>{p.points==null?'Pending':'+'+p.points+' pts'}</strong></div>)}
-        </section>:rankings}
+        </section>:!conversation && rankings}
       </div>
     </main>
     {modal && <Account session={session} save={save} close={()=>open(false)}/>}
