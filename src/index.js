@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {openStore, INTERVAL} from './store.js'
 import {limiter,localBlock} from './chat.js'
 import {gemini,moderate} from './gemini.js'
+import {answer,commentary} from './match-insights.js'
 
 function cursor(value) {
   if (value === undefined) return 0
@@ -19,6 +20,16 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   const server = createServer(app)
   const hub = new WebSocketServer({noServer:true})
   const fans = new Set()
+  const pending = new Set()
+  function enrich(ball) {
+    if (!ai.enabled || pending.size>=2) return
+    const task = commentary(ai,ball).then(async line=>{
+      if (line.source!=='gemini') return
+      await store.annotate(ball.seq,line)
+      for (const socket of fans) send(socket,{type:'commentary',seq:ball.seq,line})
+    }).catch(()=>console.warn('Using local commentary')).finally(()=>pending.delete(task))
+    pending.add(task)
+  }
   let tail = Promise.resolve(), timer, stopped = false
   let published = (await store.latest())?.seq ?? 0
   const serial = fn => {
@@ -40,6 +51,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
         for (const ball of balls) {
           if (ball.seq > last) break
           for (const socket of fans) send(socket,ball)
+          if (ball.seq===last) enrich(ball)
           published = ball.seq
         }
         if (!balls.length) throw Error('Missing stored delivery')
@@ -86,6 +98,14 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     res.json({ok:true})
   })
   const match = '/api/matches/demo'
+  const allowAsk = limiter(10,60000)
+  app.post(match+'/ask',users.identify,async(req,res)=>{
+    const q = typeof req.body?.question==='string' ? req.body.question.trim() : ''
+    if (!q || q.length>240) return res.status(400).json({error:'Enter a question up to 240 characters.'})
+    if (!allowAsk(req.user.id)) return res.status(429).json({error:'Try again in a minute.'})
+    const ball = await serial(async()=>{await sync(); return store.latest()})
+    res.json({...await answer(ai,q,ball,store.leaders),seq:ball?.seq})
+  })
   const allowChat = limiter(5,10000)
   app.get(match+'/chat',async(req,res)=>{
     res.json({messages:await store.chat.history(),moderation:ai.enabled?'gemini':'local'})
@@ -201,6 +221,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     clearTimeout(timer)
     for (const ws of hub.clients) ws.terminate()
     await tail
+    await Promise.allSettled(pending)
     await vite?.close()
     await new Promise(resolve => server.close(resolve))
     await store.close()

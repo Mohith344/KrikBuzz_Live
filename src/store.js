@@ -3,6 +3,7 @@ import {dirname} from 'node:path'
 import { deliver, points, predictionWindow } from './domain.js'
 import {accounts} from './accounts.js'
 import {chatStore} from './chat.js'
+import {localLine} from './match-insights.js'
 
 export const INTERVAL = 2400
 const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
@@ -44,6 +45,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
   try {
     await query('CREATE TABLE IF NOT EXISTS match_clock (id text PRIMARY KEY, started_at bigint NOT NULL)')
     await query('CREATE TABLE IF NOT EXISTS balls (seq bigint PRIMARY KEY, body jsonb NOT NULL)')
+    await query("CREATE INDEX IF NOT EXISTS balls_innings ON balls ((body->>'loop'),(body->>'innings'),seq)")
     await query("INSERT INTO match_clock VALUES ('demo', $1) ON CONFLICT DO NOTHING",[now])
     const [{started_at}] = await query("SELECT started_at FROM match_clock WHERE id='demo'")
     const users = await accounts(query)
@@ -68,6 +70,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
             const forced = (ball?.seq ?? 0) >= due
             const previous = ball
             ball = deliver(ball,outcome((ball?.seq ?? 0)+1))
+            ball.commentary = localLine(ball)
             ball.overRuns = ball.total + (previous && !previous.finished && previous.over===ball.over ? previous.overRuns ?? 0 : 0)
             if (ball.finished || (ball.legal && ball.legalBalls%6===0)) {
               for (const p of pending) {
@@ -105,7 +108,15 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
         return rows.length===1
       })
     }
-    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat}
+    async function leaders(ball) {
+      const rows = await query(`SELECT body->>'batter' AS batter, sum((body->>'batRuns')::int)::int AS runs
+        FROM balls WHERE seq <= $1 AND body->>'loop'=$2 AND body->>'innings'=$3
+        GROUP BY 1 ORDER BY runs DESC,batter`,[ball.seq,String(ball.loop),String(ball.innings)])
+      return rows.filter(row=>row.runs>0 && row.runs===rows[0].runs)
+    }
+    const annotate = (seq,line)=>query(`UPDATE balls SET body=jsonb_set(body,'{commentary}',$2::jsonb)
+      WHERE seq=$1`,[seq,JSON.stringify(line)])
+    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat,leaders,annotate}
   } catch (error) {
     await close()
     throw error
