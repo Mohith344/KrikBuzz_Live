@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react'
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import {CircleUserRound, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
@@ -32,6 +32,10 @@ function Result({value}) {
 
 function Score({ball:b,balls,status,previous}) {
   const final = matchResult(b)
+  const strip = useRef(null)
+  useLayoutEffect(()=>{
+    strip.current.scrollLeft = strip.current.scrollWidth
+  },[b?.seq])
   return <section className="panel score">
     <div className="line meta"><span className={'status '+status} role="status">{status}</span>
       T20 · Simulated match <span>Innings {b?.innings ?? 1}</span></div>
@@ -48,8 +52,10 @@ function Score({ball:b,balls,status,previous}) {
       'Delhi need '+(b.target-b.runs)+' from '+(120-b.legalBalls)+' balls': 'Mumbai Kites batting'}</strong>
       <span>CRR <b>{b?.runRate.toFixed(2) ?? '–'}</b></span></div>
     <div className="over"><b>Over {b?.over ?? 1}</b>
+      <div className="ball-strip" ref={strip} tabIndex={0} role="region" aria-label="Current over deliveries">
       {balls.filter(x=>x.loop===b.loop && x.innings===b.innings && x.over===b.over).reverse().map(x=><Result key={x.seq} value={x.outcome}/>)}
       {Array.from({length:b&&!b.finished?b.over*6-b.legalBalls:0},(_,i)=><span className="empty result" key={'e'+i}/>)}
+      </div>
     </div>
     {(final||previous) && <div className={'match-result'+(final?' final':'')} role="status">
       <Trophy aria-hidden="true"/><div><small>{final?'Full time':'Previous match'} · Mumbai {(final??previous).mumbai} · Delhi {(final??previous).delhi}</small>
@@ -144,32 +150,50 @@ function Conversation({chat,session,signIn,messages,mode,receive,status}) {
 }
 
 function DeliveryFeed({balls,status}) {
-  const [selected,select] = useState(null)
+  const [replay,setReplay] = useState(null)
+  const selected = replay?.group
+  const [paused,freeze] = useState(null)
+  const list = useRef(null)
+  function show(group) {
+    freeze(null)
+    setReplay(group ? {group,options} : null)
+    if (list.current) list.current.scrollTop = 0
+  }
   const groups = recentOvers(balls)
   const current = groups[0]
-  const shown = selected ?? current
-  const rows = selected ? [...shown.balls].reverse() : current?.balls ?? []
+  const shown = selected ?? (paused ? recentOvers(paused)[0] : current)
+  const rows = selected ? [...selected.balls].reverse() : paused ?? balls
   const last = shown?.balls[0]
-  const runs = rows.reduce((sum,b)=>sum+b.total,0)
-  const wickets = rows.filter(b=>b.wicket).length
-  const options = groups.slice(1)
-  if (selected && !options.some(g=>g.key===selected.key)) options.push(selected)
+  const runs = shown?.balls.reduce((sum,b)=>sum+b.total,0)
+  const wickets = shown?.balls.filter(b=>b.wicket).length
+  const options = replay?.options ?? groups.slice(1)
   return <section className="panel list feed">
-    <div className="line"><h3><Activity/>Ball by ball</h3><small>{selected?'Replay · Oldest first':'Latest first'}</small></div>
+    <div className="line"><h3><Activity/>Ball by ball</h3>
+      {paused ? <button className="jump" onClick={()=>show(null)}>↑ Latest {balls[0].seq>paused[0].seq?'(+'+(balls[0].seq-paused[0].seq)+')':''}</button> :
+        <small>{selected?'Replay · Oldest first':'Latest first'}</small>}</div>
     {!last ? <p>{status==='Reconnecting'?'Connection lost. Retrying…':'Loading deliveries…'}</p> : <>
       <div className="over-switch" role="group" aria-label="Choose over">
-        <button aria-pressed={!selected} onClick={()=>select(null)}>{selected?'Back to live':'Live · '+current.balls[0].over}</button>
+        <button aria-pressed={!selected} onClick={()=>show(null)}>{selected?'Back to live':'Live · '+current.balls[0].over}</button>
         {options.map(group=>{
           const b = group.balls[0]
           return <button key={group.key} aria-pressed={selected?.key===group.key}
             aria-label={'Replay match '+b.loop+', innings '+b.innings+', over '+b.over}
-            onClick={()=>select(group)}>Over {b.over}
+            onClick={()=>show(group)}>Over {b.over}
             {options.some(other=>other!==group && other.balls[0].over===b.over) && <small>Inn {b.innings}</small>}</button>
         })}
       </div>
       <div className="over-caption"><strong>{last.team} · Over {last.over}</strong>
         <small>{runs} {runs===1?'run':'runs'} · {wickets} {wickets===1?'wicket':'wickets'}</small></div>
-      {rows.map(b=><div key={b.seq} className="row">
+      <div className="deliveries" role="region" aria-label="Delivery commentary" tabIndex={0} ref={list}
+        onScroll={e=>{
+          if (selected) return
+          if (e.currentTarget.scrollTop<2) freeze(null)
+          else if (!paused) freeze(balls)
+        }}>
+      {rows.map((b,i)=><React.Fragment key={b.seq}>
+        {!selected && i>0 && (rows[i-1].over!==b.over || rows[i-1].innings!==b.innings) &&
+          <div className="over-divider">{b.team} · Over {b.over}</div>}
+        <div className="row">
         <b>{b.over-1}.{b.legal?(b.legalBalls-1)%6+1:b.legalBalls%6+1}</b>
         <Result value={b.outcome}/>
         <div className="delivery">
@@ -177,7 +201,9 @@ function DeliveryFeed({balls,status}) {
           <p>{b.commentary?.text ?? String(b.outcome)}</p>
           <small className="source">{{gemini:'Gemini','gemini-cache':'Gemini · reused'}[b.commentary?.source] ?? 'Local'}</small>
         </div>
-      </div>)}
+        </div>
+      </React.Fragment>)}
+      </div>
     </>}
   </section>
 }

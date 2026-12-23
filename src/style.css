@@ -170,3 +170,28 @@ nav button{font-size:clamp(16px,4.85vw,24px)}
 .match-result small{font-size:11px}
 .match-result svg{width:16px}
 }
+.score,.feed{min-width:0}
+.over{flex-wrap:nowrap}
+.over b{flex:none}
+.ball-strip{display:flex;gap:inherit;overflow-x:auto;scrollbar-width:none;min-width:0}
+.ball-strip .result{flex:none}
+.feed{display:flex;flex-direction:column;height:clamp(505px,78svh,765px)}
+.feed>.line{flex:none;height:42px;margin-bottom:6px}
+.feed>.line h3{padding:0}
+.feed>.line small{margin:0}
+.over-switch{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.over-switch button{white-space:nowrap;min-height:44px}
+.deliveries{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#adc9ca transparent;scrollbar-gutter:stable}
+.deliveries:focus-visible,.ball-strip:focus-visible{outline-offset:-2px}
+.over-divider{background:#eff5f5;color:var(--teal);font-size:13px;font-weight:700;padding:8px 10px;border-radius:6px}
+.jump{font-size:13px;color:var(--blue);padding:0 5px}
+.feed .row{padding:12px 4px 12px 0}
+@media(max-width:790px){
+.feed{height:clamp(400px,64svh,550px)}
+.over-caption{font-size:13px;min-height:20px;margin:12px 0}
+.feed>.line{height:38px}
+}
+@media(prefers-reduced-motion:no-preference){
+.deliveries .row:first-child{animation:appear .22s ease-out}
+@keyframes appear{from{opacity:.5;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+}
