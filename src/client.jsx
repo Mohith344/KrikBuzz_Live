@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import {CircleUserRound, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
-import {predictionWindow,recentOvers} from './domain.js'
+import {predictionWindow,recentOvers,matchResult} from './domain.js'
 import {MessageCircle,Send,MessagesSquare} from 'lucide-react'
 import './style.css'
 
@@ -30,7 +30,8 @@ function Result({value}) {
   return <span className={'result r'+value}>{value}</span>
 }
 
-function Score({ball:b,balls,status}) {
+function Score({ball:b,balls,status,previous}) {
+  const final = matchResult(b)
   return <section className="panel score">
     <div className="line meta"><span className={'status '+status} role="status">{status}</span>
       T20 · Simulated match <span>Innings {b?.innings ?? 1}</span></div>
@@ -38,18 +39,22 @@ function Score({ball:b,balls,status}) {
       const active = team===(b?.innings ?? 1)
       return <div className={'team '+(active?'active':'')} key={team}>
         <Badge team={team}/><h2>{team===1?'Mumbai Kites':'Delhi Stars'}</h2>
-        {active && <span aria-label="Batting" role="img" className="bat"/>}
+        {active && !b?.finished && <span aria-label="Batting" role="img" className="bat"/>}
         <div className="total">{active && b ? <><small>({b.overs})</small> {b.runs}/{b.wickets}</>:
-          team===1 && b?.target ? b.target-1 : <small>{active?'Waiting':'Yet to bat'}</small>}</div>
+          team===1 && b?.target ? (b.target-1)+(b.firstWickets==null?'':'/'+b.firstWickets) : <small>{active?'Waiting':'Yet to bat'}</small>}</div>
       </div>
     })}
-    <div className="line summary"><strong>{!b?'Awaiting first ball':b.finished?'Innings complete':b.target?
+    <div className="line summary"><strong>{!b?'Awaiting first ball':final?'Next match starting soon':b.finished?'Innings complete':b.target?
       'Delhi need '+(b.target-b.runs)+' from '+(120-b.legalBalls)+' balls': 'Mumbai Kites batting'}</strong>
       <span>CRR <b>{b?.runRate.toFixed(2) ?? '–'}</b></span></div>
     <div className="over"><b>Over {b?.over ?? 1}</b>
       {balls.filter(x=>x.loop===b.loop && x.innings===b.innings && x.over===b.over).reverse().map(x=><Result key={x.seq} value={x.outcome}/>)}
       {Array.from({length:b&&!b.finished?b.over*6-b.legalBalls:0},(_,i)=><span className="empty result" key={'e'+i}/>)}
     </div>
+    {(final||previous) && <div className={'match-result'+(final?' final':'')} role="status">
+      <Trophy aria-hidden="true"/><div><small>{final?'Full time':'Previous match'} · Mumbai {(final??previous).mumbai} · Delhi {(final??previous).delhi}</small>
+      <strong>{(final??previous).result}</strong></div>
+    </div>}
   </section>
 }
 
@@ -182,6 +187,7 @@ function MatchCentre() {
   const [mode,setMode] = useState(null)
   const [status,setStatus] = useState('Connecting')
   const [latest,setLatest] = useState(null)
+  const [previous,setPrevious] = useState(null)
   const [balls,setBalls] = useState([])
   const cursor = useRef(null)
 
@@ -190,11 +196,12 @@ function MatchCentre() {
     async function connect() {
       try {
         if (cursor.current === null) {
-          const {balls} = await api(match+'overs')
+          const {balls,previous} = await api(match+'overs')
           if (stopped) return
           cursor.current = balls[0]?.seq ?? 0
           setBalls(balls)
           setLatest(balls[0] ?? null)
+          setPrevious(matchResult(balls[0]) ?? previous)
         }
         socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+
           location.host+'/ws?matchId=demo&since='+cursor.current)
@@ -205,6 +212,7 @@ function MatchCentre() {
           if (ball.type !== 'ball' || ball.seq <= cursor.current) return
           if (ball.seq !== cursor.current+1) return socket.close()
           cursor.current = ball.seq
+          if (ball.finished && ball.innings===2) setPrevious(matchResult(ball))
           setLatest(ball)
           setBalls(previous => recentOvers([ball,...previous]).flatMap(group=>group.balls))
         }
@@ -293,13 +301,13 @@ function MatchCentre() {
       <nav>{['Match','Predictions','Rankings','Chat','Ask'].map(name=>
         <button key={name} aria-pressed={tab===name} onClick={()=>change(name)}>{name}</button>)}</nav>
       <div className="layout">
-        <Score ball={latest} balls={balls} status={status}/>
+        <Score ball={latest} balls={balls} status={status} previous={previous}/>
         {conversation && <Conversation key={tab} chat={tab==='Chat'} session={session} status={status}
           signIn={()=>{save(null);open(true)}} messages={messages} mode={mode} receive={receive}/>}
-        {(tab==='Match'||conversation) && <DeliveryFeed balls={balls} status={status}/>}
+        {(tab==='Match'||conversation) && <DeliveryFeed key={latest?.loop} balls={balls} status={status}/>}
         {!conversation && tab!=='Rankings' && <section className="panel predict">
           <div className="banner"><h3><Target/>Predict the next over</h3>
-            <span>{next?'Innings '+next.innings+' · Over '+next.over:'Final over'}</span><i className="ball"/></div>
+            <span>{next?(next.loop>latest?.loop?'Next match · ':'')+'Innings '+next.innings+' · Over '+next.over:'Final over'}</span><i className="ball"/></div>
           <div className="body">
             <strong>How many runs will be scored?</strong>
             <div className="choices">{['0-5','6-10','11+'].map(value=>

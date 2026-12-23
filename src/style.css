@@ -159,3 +159,14 @@ nav button{font-size:clamp(16px,4.85vw,24px)}
 .feed .line>small,.over-caption small{font-size:12px}
 .over-switch button{font-size:13px}
 }
+.match-result{display:flex;align-items:center;gap:10px;color:var(--teal);padding:11px 12px;background:#eff7f6;border-radius:10px;margin-top:15px}
+.match-result svg{flex:none}
+.match-result small,.match-result strong{display:block}
+.match-result small{font-size:12px;margin-bottom:3px}
+.match-result.final{background:var(--teal);color:white}
+.match-result.final small{color:#bff4e9}
+@media(max-width:420px){
+.match-result{padding:10px 7px;gap:5px;font-size:13px}
+.match-result small{font-size:11px}
+.match-result svg{width:16px}
+}
