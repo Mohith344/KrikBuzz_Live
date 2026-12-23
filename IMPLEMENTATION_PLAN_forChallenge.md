@@ -34,11 +34,12 @@ Render serves both frontend and backend on the same origin. Vercel, Cloudflare W
 - [x] Ordered WebSocket replay and live fan-out
 - [x] Local database restart and API tests
 - [x] Local 50-client probe passed for four balls, with 34 ms maximum measured delay in the recorded run
-- [ ] Deploy Render + Neon and test the public URL
+- [x] Deploy Render + Neon and test the public URL
 - [x] Signup, login, roles and admin-only simulate
 - [x] Prediction windows, scoring and leaderboard
-- [ ] Realtime chat, rate limits and AI moderation
-- [ ] LLM commentary and grounded Ask the Match
+- [x] Realtime chat, rate limits and moderation with mocked Gemini tests
+- [x] Source-labelled commentary and grounded Ask the Match
+- [ ] Verify live Gemini moderation, commentary and Ask with a free-tier key
 - [ ] Complete mobile UI, accessibility and error states for all flows
 - [ ] Run deployed regression and prepare submission evidence
 

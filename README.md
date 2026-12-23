@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A mobile-first cricket match centre. The current implementation includes the simulated scorecard, persistent delivery history and ordered WebSocket replay. Fans can sign up, predict next-over runs and follow the leaderboard. Chat and AI remain on the sprint board.
+A mobile-first cricket match centre. The current implementation includes the simulated scorecard, persistent delivery history and ordered WebSocket replay. Fans can sign up, predict next-over runs and follow the leaderboard. Fans can also join match chat, read commentary and ask questions about the current innings.
 
 ## Run locally
 
@@ -38,6 +38,16 @@ Render Free can sleep after 15 minutes without inbound traffic and may take abou
 - `WS /ws?matchId=demo&since=123`
 
 Each ball has an increasing sequence number and a timestamp derived from the stored match start. The server replays persisted balls in order, then joins the live broadcast when the cursor is current. The client reconnects from its last applied sequence. PostgreSQL transactions serialize simulator writes. One Render instance is intended for this demo, so cross-instance fan-out is not supported.
+
+## Match chat and Gemini
+
+- GET `/api/matches/demo/chat` returns 50 recent messages newest first and the configured moderation mode. Authenticated POST accepts `{"text":"Nice shot!"}` up to 280 characters. Five attempts per fan per ten seconds on one server. Approved messages appear on the match socket as `chat` events. Reopening the room reloads history.
+- Authenticated POST `/api/matches/demo/ask` accepts `{"question":"Top scorer?"}` up to 240 characters. The server recognizes score, overs, target, current run rate, top scorer and last ball by keyword. Answers include the ball sequence and source. Only verified phrases go to the model for arrangement.
+- Every new delivery includes local commentary. With viewers connected, Gemini can arrange verified phrases for the latest delivery after broadcast. A successful update is stored and sent as a separate `commentary` event. Catch-up and unavailable model calls retain local text.
+
+Set the server-only `GEMINI_API_KEY` in Render Environment to enable the [OpenAI-compatible Gemini endpoint](https://ai.google.dev/gemini-api/docs/openai). Optional `GEMINI_MODEL` defaults to `gemini-3.1-flash-lite`. For local development use an ignored .env file and `node --env-file=.env src/index.js --dev`. Never use a VITE_ prefix for secrets. Use an unbilled project and check [pricing](https://ai.google.dev/gemini-api/docs/pricing) and [terms](https://ai.google.dev/gemini-api/terms) before enabling. Chat is public. Message text goes to Gemini when configured. Do not include personal or confidential information.
+
+Without a key, moderation uses a limited local word filter. With a key, a missing or invalid verdict prevents posting (503). Blocked messages return 422. The shared model budget allows 8 attempts per minute and 200 per rolling day per process, with background calls cut off at 3 and 120 respectively. Counters reset on restart. Provider quotas can differ. Each attempt times out after 3.5 seconds.
 
 ## Checks and limitations
 
