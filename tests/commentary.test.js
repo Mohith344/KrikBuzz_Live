@@ -13,13 +13,13 @@ test('commentary never waits for the model and verifies outcome and names',async
   const pending = queue.prepare(null)
   const first = next(null)
   assert.equal(queue.line(first).source,'local')
-  const lines = Array(24).fill('Four! BAT finds the rope!')
-  lines[1]='Six for BAT!'
-  lines[2]='Four for BAT and Smith 99!'
+  const lines = {1:'Four! BAT finds the rope!',2:'Six for BAT!',
+    3:'Four for BAT and Smith 99!',4:'Another four for BAT!',6:'BAT cracks a four!'}
   resolve(JSON.stringify(lines))
   await pending
   assert.deepEqual(queue.line(first),{source:'gemini',text:'Four! Aarav Kulkarni finds the rope!'})
-  for (const seq of [2,3,30]) assert.equal(queue.line({...first,seq}).source,'gemini-cache')
+  for (const seq of [2,3,4,5,30]) assert.equal(queue.line({...first,seq}).source,'gemini-cache')
+  assert.equal(queue.line({...first,seq:6}).source,'gemini')
   assert.equal(queue.line(deliver(null,'W')).source,'local')
   for (const outcome of [0,1,2,3,4,6,'W','Wd','Nb']) {
     assert.doesNotMatch(localLine(deliver(null,outcome)).text,/BAT|#|undefined/)

@@ -19,11 +19,11 @@ export function localLine(ball) {
 // The model writes short calls using a restricted vocabulary for each outcome.
 // Substitute the actual striker only after checking the result.
 const vocabulary = {
-  0:'dot no nothing quiet tight pressure scoreless scores stopped doing beats denied run',
-  1:'single one quick smart ticking tick busy run',
+  0:'dot no nothing quiet tight pressure scoreless stopped doing denied run runs kept keeps holds held score cannot get can t',
+  1:'single one quick smart ticking tick busy run rotates keeps moving scoreboard',
   2:'two pair couple double second runs running back',
   3:'three third triple runs running back sprint',
-  4:'four boundary rope ropes races flies races rockets cracks smashes crunches',
+  4:'four boundary rope ropes races flies rockets cracks smashes crunches all way hits runs',
   6:'six maximum huge massive big clears sails over rope ropes stands crowd soaring towering launches smashes',
   W:'out gone wicket departs breakthrough dismissed walks walk end back strikes falls farewell',
   Wd:'wide extra bonus run one gift called',
@@ -32,12 +32,12 @@ const vocabulary = {
 const markers = {0:/\b(dot|no run|scoreless)\b/,1:/\b(single|one)\b/,2:/\b(two|couple)\b/,
   3:/\bthree\b/,4:/\bfour\b/,6:/\b(six|maximum)\b/,W:/\b(out|gone|wicket|departs|dismissed)\b/,
   Wd:/\bwide\b/,Nb:/\bno[- ]ball\b/}
-const common = 'BAT a an the and for of from to by at on in it is that what with this there s ball bowler batting side gets takes picks up adds grabs goes gets brings home collects makes finds away down here well played brilliantly brilliant superb great lovely beautiful fantastic excellent style more how now off through into another yes oh wow bang that’s thats absolutely clean pure power'
+const common = 'BAT a an the and for of from to by at on in it is that what with this there s ball bowler batting side gets takes picks up adds grabs goes brings home collects makes finds away down here well played brilliantly brilliant superb great lovely beautiful fantastic excellent style how now off through into yes oh wow bang thats absolutely clean pure power strike'
 function valid(line,outcome) {
   if (typeof line!=='string' || !/^[a-zA-Z !,.'’?-]{5,96}$/.test(line) ||
       (line.match(/\bBAT\b/g) || []).length!==1 || !markers[outcome].test(line.toLowerCase())) return false
   if ((outcome==='Nb'||outcome==='Wd') && !/with BAT (batting|on strike)/.test(line)) return false
-  const allowed = new Set((common+' strike '+vocabulary[outcome]).split(' '))
+  const allowed = new Set((common+' '+vocabulary[outcome]).split(' '))
   return line.match(/[a-z]+/gi).every(w=>w==='BAT'||allowed.has(w.toLowerCase()))
 }
 
@@ -51,13 +51,13 @@ export function commentaryQueue(ai,nextBall) {
       batch.push(last)
     }
     const raw = await ai.complete(
-      'Write varied, energetic English cricket radio calls in order. Return only a JSON array of strings, one per delivery. Use BAT exactly once for the facing batter. No digits, names, fielding or shot details. Use 4 to 9 words. Use only common words plus the words for this outcome. Say dot ball, single, two, three, four, six, out (W), wide (Wd), or no ball (Nb) explicitly. Never award extras to BAT. Examples: "Four! BAT finds the rope!", "Gone! BAT walks back.", "No ball! A bonus run with BAT batting."',
-      {common,vocabulary,deliveries:batch.map(b=>b.outcome)},true)
+      'Write energetic English cricket radio calls. Return one JSON object mapping each supplied delivery ID to its own short string. Use the literal BAT exactly once as the batter. No digits in text, other names, shot details, or references to earlier balls. Vary the rhythm, 4 to 9 words, using only common words and the vocabulary for that outcome. Explicitly say dot ball, single, two, three, four, six, out (W), wide (Wd) or no ball (Nb). For Wd and Nb include "with BAT on strike". Examples: Dot ball! BAT is kept quiet. / Four! BAT finds the rope! / Out! BAT walks back.',
+      {common,vocabulary,deliveries:Object.fromEntries(batch.map(b=>[b.seq,b.outcome]))},true)
     if (!raw) return
     const lines = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,''))
-    if (!Array.isArray(lines) || lines.length!==batch.length) return
-    batch.forEach(({seq,outcome},i)=>{
-      const line = lines[i]
+    if (!lines || typeof lines!=='object' || Array.isArray(lines)) return
+    batch.forEach(({seq,outcome})=>{
+      const line = lines[seq]
       if (!valid(line,outcome)) return
       ready.set(seq,{outcome,line})
       const choices = library.get(outcome) ?? []
