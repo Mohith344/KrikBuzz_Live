@@ -2,6 +2,7 @@ import {mkdir} from 'node:fs/promises'
 import {dirname} from 'node:path'
 import { deliver, points, predictionWindow } from './domain.js'
 import {accounts} from './accounts.js'
+import {chatStore} from './chat.js'
 
 export const INTERVAL = 2400
 const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
@@ -46,6 +47,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
     await query("INSERT INTO match_clock VALUES ('demo', $1) ON CONFLICT DO NOTHING",[now])
     const [{started_at}] = await query("SELECT started_at FROM match_clock WHERE id='demo'")
     const users = await accounts(query)
+    const chat = await chatStore(query)
     let startedAt = Number(started_at)
     const latest = async () => (await query('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body ?? null
     const read = async (since, limit) => {
@@ -103,7 +105,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
         return rows.length===1
       })
     }
-    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict}
+    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat}
   } catch (error) {
     await close()
     throw error

@@ -3,6 +3,7 @@ import {createServer} from 'node:http'
 import {WebSocketServer, WebSocket} from 'ws'
 import {pathToFileURL} from 'node:url'
 import {openStore, INTERVAL} from './store.js'
+import {limiter,localBlock} from './chat.js'
 
 function cursor(value) {
   if (value === undefined) return 0
@@ -84,6 +85,20 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     res.json({ok:true})
   })
   const match = '/api/matches/demo'
+  const allowChat = limiter(5,10000)
+  app.get(match+'/chat',async(req,res)=>{
+    res.json({messages:await store.chat.history()})
+  })
+  app.post(match+'/chat',users.identify,async(req,res)=>{
+    const text = typeof req.body?.text==='string' ? req.body.text.trim() : ''
+    if (!text || text.length>280) return res.status(400).json({error:'Enter 1–280 characters.'})
+    if (!allowChat(req.user.id)) return res.status(429).json({error:'Please wait 10 seconds before posting again.'})
+    if (localBlock(text) || localBlock(req.user.name))
+      return res.status(422).json({error:'Keep names and messages respectful and link-free.'})
+    const message = await store.chat.save(req.user.id,text,'local')
+    for (const socket of fans) send(socket,{type:'chat',message})
+    res.status(201).json({message})
+  })
   app.get(match+'/leaderboard',async(req,res)=>{
     await serial(sync)
     res.json({leaderboard:await users.leaderboard()})
