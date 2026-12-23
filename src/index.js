@@ -3,7 +3,7 @@ import {createServer} from 'node:http'
 import {WebSocketServer, WebSocket} from 'ws'
 import {pathToFileURL} from 'node:url'
 import {openStore, INTERVAL, nextDelivery} from './store.js'
-import {limiter,localBlock} from './chat.js'
+import {limiter,localBlock,needsReview} from './chat.js'
 import {gemini,moderate} from './gemini.js'
 import {answer} from './match-insights.js'
 import {commentaryQueue} from './commentary.js'
@@ -114,9 +114,9 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
       return res.status(422).json({error:'Keep names and messages respectful and link-free.'})
     if (/@|(?:\d[\s().+-]*){7}/.test(text))
       return res.status(422).json({error:'Please leave out contact information.'})
-    const verdict = await moderate(ai,text)
+    const verdict = needsReview(text) ? await moderate(ai,text) : 'local'
     if (verdict==='blocked') return res.status(422).json({error:'Message blocked by moderation.'})
-    if (verdict==='unavailable') return res.status(503).json({error:'Moderation is busy. Try again in a minute.'})
+    if (verdict==='unavailable') return res.status(503).json({error:'This message needs extra review. Try a short cricket reaction or retry in a minute.'})
     const message = await store.chat.save(req.user.id,text,verdict)
     for (const socket of fans) send(socket,{type:'chat',message})
     res.status(201).json({message})

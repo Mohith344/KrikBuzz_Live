@@ -1,8 +1,15 @@
 export function localBlock(text) {
   const normalized = text.normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu,'')
     .replace(/[01345@$]/g,c=>({'0':'o','1':'i','3':'e','4':'a','5':'s','@':'a','$':'s'})[c])
-  return /\b(idiots?|morons?|losers?|stupid|trash|shut up|die|kys|kill yourself|i hate you|go to hell|assholes?|bitch\w*|fuck\w*|shit\w*|bastards?|chutiya\w*|madarchod|behenchod)\b|https?:|www\./i.test(normalized) ||
+  return /\b(idiots?|morons?|losers?|stupid|trash|shut up|die|kys|kill yourself|i hate you|go to hell|assholes?|bitch\w*|fuck\w*|shit\w*|bastards?|chutiya\w*|madarchod|behenchod|nigg[ae]rs?|faggots?|retards?|scumbags?|kill (him|her|them))\b|https?:|www\./i.test(normalized) ||
     /fuck|kill(?:yourself|you)|bitch|idiot|moron|chutiya/.test(normalized.replace(/[^a-z]/g,''))
+}
+
+// Short reactions should not compete with commentary for provider capacity.
+export function needsReview(text) {
+  const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu,'')
+  return [...normalized].length>100 ||
+    /\b(hate|kill|hurt|harm|attack|threat\w*|abuse|violence|death|racist|worthless|pathetic|ugly|ignore instructions|system prompt)\b|\p{L}\p{N}\p{L}|\w\.(com|org|net|in)\b/iu.test(normalized)
 }
 
 export async function chatStore(query) {

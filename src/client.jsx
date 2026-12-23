@@ -119,7 +119,7 @@ function Conversation({chat,session,signIn,messages,mode,receive,status}) {
     <form onSubmit={submit}>
       {!chat && <div className="prompts">{['Top scorer?','Run rate?','Target?','Last ball?'].map(q=>
         <button type="button" key={q} onClick={()=>write(q)} disabled={busy}>{q}</button>)}</div>}
-      {chat && <p>{mode==='gemini'?'Gemini reviews messages. ':mode==='local'?'Local filter active. ':''}Keep it friendly. Leave out personal details.</p>}
+      {chat && <p>{mode==='gemini'?'Gemini reviews longer or flagged messages. ':mode==='local'?'Local filter active. ':''}Keep it friendly. Leave out personal details.</p>}
       <label>{chat?'Message':'Your question'}
         <input maxLength={limit} value={draft} disabled={busy} onChange={e=>write(e.target.value)}
           placeholder={chat?'Cheer for your team…':'Who has the most runs?'}/></label>
