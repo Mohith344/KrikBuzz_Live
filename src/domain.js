@@ -7,6 +7,22 @@ export function points(pick, runs) {
   return [10,3,0][Math.abs(choices.indexOf(pick)-choices.indexOf(bucket(runs)))]
 }
 
+const squads = [
+  ['Aarav Kulkarni','Theo Hartley','Rohan Batra','Zain Mehra','Kian de Villiers','Ishaan Nair',
+    'Devansh Rao','Lachlan Hayes','Kabir Sethi','Nikhil Sen','Tariq Brooks'],
+  ['Vihaan Malhotra','Finn McKenzie','Aditya Suri','Shaun Baptiste','Reyansh Iyer','Dhruv Anand',
+    'Oliver Keane','Armaan Joshi','Pranav Reddy','Malik Fraser','Yash Narang']
+]
+
+export function playerName(innings,slot) {
+  return squads[innings-1][slot-1]
+}
+
+export function resolveBatter(name) {
+  const legacy = /^(Mumbai|Delhi) #(\d+)$/.exec(name)
+  return legacy ? playerName(legacy[1]==='Mumbai'?1:2,Number(legacy[2])) : name
+}
+
 export function deliver(last, outcome) {
   let {loop=1, innings=1, runs=0, wickets=0, legalBalls=0, target=null,
        striker=1, partner=2, seq=0} = last || {}
@@ -20,7 +36,7 @@ export function deliver(last, outcome) {
   }
   const over = Math.floor(legalBalls/6)+1
   const team = innings === 1 ? 'Mumbai Kites' : 'Delhi Stars'
-  const batter = team.split(' ')[0]+' #'+striker
+  const batter = playerName(innings,striker)
   const legal = outcome !== 'Wd' && outcome !== 'Nb'
   const wicket = outcome === 'W'
   const batRuns = typeof outcome === 'number' ? outcome : 0

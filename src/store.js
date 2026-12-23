@@ -1,6 +1,6 @@
 import {mkdir} from 'node:fs/promises'
 import {dirname} from 'node:path'
-import { deliver, points, predictionWindow } from './domain.js'
+import { deliver, points, predictionWindow, resolveBatter } from './domain.js'
 import {accounts} from './accounts.js'
 import {chatStore} from './chat.js'
 import {localLine} from './match-insights.js'
@@ -51,12 +51,19 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
     const users = await accounts(query)
     const chat = await chatStore(query)
     let startedAt = Number(started_at)
-    const latest = async () => (await query('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body ?? null
+    function present(ball) {
+      if (!ball) return null
+      const batter = resolveBatter(ball.batter)
+      if (batter===ball.batter) return ball
+      const updated = {...ball,batter}
+      return {...updated,commentary:localLine(updated)}
+    }
+    const latest = async () => present((await query('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body)
     const read = async (since, limit) => {
       const rows = limit === undefined
         ? await query('SELECT body FROM balls WHERE seq > $1 ORDER BY seq',[since])
         : await query('SELECT body FROM balls WHERE seq > $1 ORDER BY seq LIMIT $2',[since,limit])
-      return rows.map(row => row.body)
+      return rows.map(row => present(row.body))
     }
     const advance = async (time=Date.now(),force=false) => {
       const due = Math.max(0,Math.floor((time-startedAt)/INTERVAL))
@@ -112,7 +119,14 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       const rows = await query(`SELECT body->>'batter' AS batter, sum((body->>'batRuns')::int)::int AS runs
         FROM balls WHERE seq <= $1 AND body->>'loop'=$2 AND body->>'innings'=$3
         GROUP BY 1 ORDER BY runs DESC,batter`,[ball.seq,String(ball.loop),String(ball.innings)])
-      return rows.filter(row=>row.runs>0 && row.runs===rows[0].runs)
+      // A deployment can rename the striker halfway through an innings.
+      const totals = new Map()
+      for (const row of rows) {
+        const name = resolveBatter(row.batter)
+        totals.set(name,(totals.get(name) ?? 0)+row.runs)
+      }
+      const best = Math.max(0,...totals.values())
+      return [...totals].filter(([,runs])=>runs>0 && runs===best).map(([batter,runs])=>({batter,runs}))
     }
     const annotate = (seq,line)=>query(`UPDATE balls SET body=jsonb_set(body,'{commentary}',$2::jsonb)
       WHERE seq=$1`,[seq,JSON.stringify(line)])
