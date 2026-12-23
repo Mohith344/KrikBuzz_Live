@@ -7,7 +7,7 @@ import {start} from '../src/index.js'
 
 test('chat authenticates, filters before broadcast and limits concurrent posts',async t=>{
   const store = await openStore({url:'',dir:null,now:Date.now()+60000})
-  const app = await start({store,port:0,tick:false})
+  const app = await start({store,port:0,tick:false,ai:{enabled:false}})
   t.after(app.close)
   const base = 'http://127.0.0.1:'+app.server.address().port
   const path = '/api/matches/demo/chat'

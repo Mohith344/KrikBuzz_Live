@@ -4,6 +4,7 @@ import {WebSocketServer, WebSocket} from 'ws'
 import {pathToFileURL} from 'node:url'
 import {openStore, INTERVAL} from './store.js'
 import {limiter,localBlock} from './chat.js'
+import {gemini,moderate} from './gemini.js'
 
 function cursor(value) {
   if (value === undefined) return 0
@@ -12,7 +13,7 @@ function cursor(value) {
   return Number.isSafeInteger(n) ? n : null
 }
 
-export async function start({store, port=Number(process.env.PORT || 8787), dev=false, tick=true} = {}) {
+export async function start({store, port=Number(process.env.PORT || 8787), dev=false, tick=true, ai=gemini()} = {}) {
   store ??= await openStore()
   const app = express()
   const server = createServer(app)
@@ -87,7 +88,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   const match = '/api/matches/demo'
   const allowChat = limiter(5,10000)
   app.get(match+'/chat',async(req,res)=>{
-    res.json({messages:await store.chat.history()})
+    res.json({messages:await store.chat.history(),moderation:ai.enabled?'gemini':'local'})
   })
   app.post(match+'/chat',users.identify,async(req,res)=>{
     const text = typeof req.body?.text==='string' ? req.body.text.trim() : ''
@@ -95,7 +96,12 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     if (!allowChat(req.user.id)) return res.status(429).json({error:'Please wait 10 seconds before posting again.'})
     if (localBlock(text) || localBlock(req.user.name))
       return res.status(422).json({error:'Keep names and messages respectful and link-free.'})
-    const message = await store.chat.save(req.user.id,text,'local')
+    if (/@|(?:\d[\s().+-]*){7}/.test(text))
+      return res.status(422).json({error:'Please leave out contact information.'})
+    const verdict = await moderate(ai,text)
+    if (verdict==='blocked') return res.status(422).json({error:'Message blocked by moderation.'})
+    if (verdict==='unavailable') return res.status(503).json({error:'Moderation is busy. Try again in a minute.'})
+    const message = await store.chat.save(req.user.id,text,verdict)
     for (const socket of fans) send(socket,{type:'chat',message})
     res.status(201).json({message})
   })
