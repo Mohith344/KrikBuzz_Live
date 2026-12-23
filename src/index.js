@@ -54,7 +54,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   function schedule() {
     if (stopped || !tick || !fans.size || timer) return
     const now = Date.now()
-    const next = store.startedAt + (Math.floor((now-store.startedAt)/INTERVAL)+1)*INTERVAL
+    const next = store.startedAt + (published+1)*INTERVAL
     timer = setTimeout(async () => {
       timer = null
       try { await serial(sync) } catch (error) { console.error('Simulation:',error) }
@@ -92,7 +92,8 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
   const match = '/api/matches/demo'
   app.get(match+'/overs',async(req,res)=>{
     await serial(sync)
-    res.json({balls:await store.overs()})
+    const balls = await store.overs()
+    res.json({balls,previous:await store.previousResult(balls[0]?.loop)})
   })
   const allowAsk = limiter(10,60000)
   app.post(match+'/ask',users.identify,async(req,res)=>{

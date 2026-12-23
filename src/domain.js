@@ -26,6 +26,7 @@ export function overKey(ball) {
 export function recentOvers(balls) {
   const groups = []
   for (const ball of balls) {
+    if (ball.loop!==balls[0].loop) break
     const key = overKey(ball)
     if (groups.at(-1)?.key!==key) {
       if (groups.length===3) break
@@ -34,6 +35,17 @@ export function recentOvers(balls) {
     groups.at(-1).balls.push(ball)
   }
   return groups
+}
+
+export function matchResult(ball) {
+  if (!ball?.finished || ball.innings!==2) return null
+  const margin = ball.target-1-ball.runs
+  const wickets = 10-ball.wickets
+  const result = margin===0 ? 'Match tied' : margin>0 ?
+    'Mumbai Kites won by '+margin+(margin===1?' run':' runs') :
+    'Delhi Stars won by '+wickets+(wickets===1?' wicket':' wickets')
+  return {loop:ball.loop,result,mumbai:String(ball.target-1)+(ball.firstWickets==null?'':'/'+ball.firstWickets),
+    delhi:ball.runs+'/'+ball.wickets}
 }
 
 export function resolveBatter(name) {
@@ -64,6 +76,7 @@ export function deliver(last, outcome) {
   if (batRuns%2) [striker,partner] = [partner,striker]
   if (legal && ++legalBalls%6 === 0) [striker,partner] = [partner,striker]
   return {type:'ball', matchId:'demo', seq:seq+1, loop, innings, team, target,
+    firstWickets:innings===2 ? (last.innings===1 ? last.wickets : last.firstWickets ?? null) : null,
     over, batter, striker, partner, outcome, total, batRuns, wicket, legal,
     runs, wickets, legalBalls, overs:Math.floor(legalBalls/6)+'.'+legalBalls%6,
     runRate:legalBalls ? +(runs*6/legalBalls).toFixed(2) : 0,

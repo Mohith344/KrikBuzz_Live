@@ -1,11 +1,12 @@
 import {mkdir} from 'node:fs/promises'
 import {dirname} from 'node:path'
-import { deliver, points, predictionWindow, resolveBatter, recentOvers } from './domain.js'
+import { deliver, points, predictionWindow, resolveBatter, recentOvers, matchResult } from './domain.js'
 import {accounts} from './accounts.js'
 import {chatStore} from './chat.js'
 import {localLine} from './commentary.js'
 
 export const INTERVAL = 2400
+const MATCH_BREAK = 3000
 const outcomes = [0,0,0,1,1,1,1,2,2,3,4,4,6,'Wd','Nb','W']
 
 function outcome(seq) {
@@ -81,16 +82,24 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       } while (page.length===32)
       return balls
     }
+    async function previousResult(loop) {
+      if (!loop || loop<2) return null
+      const [row] = await query(`SELECT body FROM balls WHERE body->>'loop'=$1 AND body->>'innings'='2'
+        ORDER BY seq DESC LIMIT 1`,[String(loop-1)])
+      return matchResult(row?.body)
+    }
     const advance = async (time=Date.now(),force=false,line=localLine) => {
-      const due = Math.max(0,Math.floor((time-startedAt)/INTERVAL))
-      let last
+      let last, forcePending = force
       do {
-        last = await transaction(async tx => {
+        const batch = await transaction(async tx => {
+          let origin = startedAt
           let ball = (await tx('SELECT body FROM balls ORDER BY seq DESC LIMIT 1'))[0]?.body ?? null
           const values = [], params = []
           const pending = await tx('SELECT * FROM predictions WHERE points IS NULL')
-          while (((ball?.seq ?? 0) < due || force) && values.length < 250) {
-            const forced = (ball?.seq ?? 0) >= due
+          while (values.length < 250) {
+            const next = origin+((ball?.seq ?? 0)+1)*INTERVAL
+            const forced = next>time
+            if (forced && !forcePending) break
             const previous = ball
             ball = nextDelivery(ball)
             ball.commentary = line(ball)
@@ -102,20 +111,25 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
                     [points(p.bucket,ball.overRuns),p.fan,p.loop,p.innings,p.over_no])
               }
             }
-            ball.timestamp = forced ? time : startedAt + ball.seq*INTERVAL
+            ball.timestamp = forced ? time : next
+            if (forced) origin = time-ball.seq*INTERVAL
+            // Extend only the gap after the final delivery, including during catch-up.
+            if (ball.finished && ball.innings===2) origin += MATCH_BREAK-INTERVAL
             const i = params.length
             params.push(ball.seq,JSON.stringify(ball))
             values.push('($'+(i+1)+',$'+(i+2)+'::jsonb)')
             if (forced) {
-              await tx("UPDATE match_clock SET started_at=$1 WHERE id='demo'",[time-ball.seq*INTERVAL])
+              forcePending = false
               break
             }
           }
           if (values.length) await tx('INSERT INTO balls (seq,body) VALUES '+values.join(','),params)
-          return ball?.seq ?? 0
+          if (origin!==startedAt) await tx("UPDATE match_clock SET started_at=$1 WHERE id='demo'",[origin])
+          return {last:ball?.seq ?? 0,origin}
         })
-      } while (last < due || (force && last===due))
-      if (force) startedAt = time-last*INTERVAL
+        last = batch.last
+        startedAt = batch.origin
+      } while (startedAt+(last+1)*INTERVAL<=time || forcePending)
       return last
     }
     async function predict(id,pick) {
@@ -144,7 +158,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       const best = Math.max(0,...totals.values())
       return [...totals].filter(([,runs])=>runs>0 && runs===best).map(([batter,runs])=>({batter,runs}))
     }
-    return {get startedAt(){return startedAt},latest,read,overs,advance,close,users,predict,chat,leaders}
+    return {get startedAt(){return startedAt},latest,read,overs,previousResult,advance,close,users,predict,chat,leaders}
   } catch (error) {
     await close()
     throw error
