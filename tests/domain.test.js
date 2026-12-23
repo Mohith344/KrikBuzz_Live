@@ -1,6 +1,6 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deliver,points,bucket} from '../src/domain.js'
+import {deliver,points,bucket,recentOvers} from '../src/domain.js'
 
 test('extras add runs without advancing the over',()=>{
   const b = ['Wd','Nb',1,0,0,0,0,1].reduce(deliver,null)
@@ -17,6 +17,16 @@ test('all out, chase and loop preserve sequence',()=>{
 test('prediction boundaries and distances',()=>{
   assert.deepEqual([5,6,10,11].map(bucket),['0-5','6-10','6-10','11+'])
   assert.deepEqual([5,6,11].map(n=>points('0-5',n)),[10,3,0])
+})
+
+test('replay keeps complete overs with extras across innings and match loops',()=>{
+  const balls = []
+  for (const outcome of [...Array(12).fill('Wd'),...Array(10).fill('W'),6,6,1,0])
+    balls.unshift(deliver(balls[0],outcome))
+  const groups = recentOvers(balls)
+  assert.deepEqual(groups.map(g=>g.key),['2/1/1','1/2/1','1/1/2'])
+  assert.deepEqual(groups.map(g=>g.balls.length),[1,3,4])
+  assert.equal(recentOvers(balls.slice(4))[1].balls.length,18)
 })
 
 test('fictional squads cover both batting orders and preserve legacy identities',async()=>{

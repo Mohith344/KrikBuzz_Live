@@ -90,6 +90,10 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     res.json({ok:true})
   })
   const match = '/api/matches/demo'
+  app.get(match+'/overs',async(req,res)=>{
+    await serial(sync)
+    res.json({balls:await store.overs()})
+  })
   const allowAsk = limiter(10,60000)
   app.post(match+'/ask',users.identify,async(req,res)=>{
     const q = typeof req.body?.question==='string' ? req.body.question.trim() : ''

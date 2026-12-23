@@ -1,6 +1,6 @@
 import {mkdir} from 'node:fs/promises'
 import {dirname} from 'node:path'
-import { deliver, points, predictionWindow, resolveBatter } from './domain.js'
+import { deliver, points, predictionWindow, resolveBatter, recentOvers } from './domain.js'
 import {accounts} from './accounts.js'
 import {chatStore} from './chat.js'
 import {localLine} from './commentary.js'
@@ -69,6 +69,18 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
         : await query('SELECT body FROM balls WHERE seq > $1 ORDER BY seq LIMIT $2',[since,limit])
       return rows.map(row => present(row.body))
     }
+    async function overs() {
+      const balls = []
+      let page
+      do {
+        page = await query('SELECT body FROM balls WHERE seq < $1 ORDER BY seq DESC LIMIT 32',
+          [balls.at(-1)?.seq ?? Number.MAX_SAFE_INTEGER])
+        balls.push(...page.map(row=>present(row.body)))
+        const grouped = recentOvers(balls).flatMap(group=>group.balls)
+        if (grouped.length<balls.length) return grouped
+      } while (page.length===32)
+      return balls
+    }
     const advance = async (time=Date.now(),force=false,line=localLine) => {
       const due = Math.max(0,Math.floor((time-startedAt)/INTERVAL))
       let last
@@ -132,7 +144,7 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       const best = Math.max(0,...totals.values())
       return [...totals].filter(([,runs])=>runs>0 && runs===best).map(([batter,runs])=>({batter,runs}))
     }
-    return {get startedAt(){return startedAt},latest,read,advance,close,users,predict,chat,leaders}
+    return {get startedAt(){return startedAt},latest,read,overs,advance,close,users,predict,chat,leaders}
   } catch (error) {
     await close()
     throw error

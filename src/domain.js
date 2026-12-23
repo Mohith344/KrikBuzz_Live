@@ -18,6 +18,24 @@ export function playerName(innings,slot) {
   return squads[innings-1][slot-1]
 }
 
+export function overKey(ball) {
+  return [ball.loop,ball.innings,ball.over].join('/')
+}
+
+// Newest first. Include every extra and innings-ending partial over.
+export function recentOvers(balls) {
+  const groups = []
+  for (const ball of balls) {
+    const key = overKey(ball)
+    if (groups.at(-1)?.key!==key) {
+      if (groups.length===3) break
+      groups.push({key,balls:[]})
+    }
+    groups.at(-1).balls.push(ball)
+  }
+  return groups
+}
+
 export function resolveBatter(name) {
   const legacy = /^(Mumbai|Delhi) #(\d+)$/.exec(name)
   return legacy ? playerName(legacy[1]==='Mumbai'?1:2,Number(legacy[2])) : name
