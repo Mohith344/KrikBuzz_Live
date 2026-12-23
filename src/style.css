@@ -141,3 +141,21 @@ nav button{font-size:clamp(16px,4.85vw,24px)}
 .feed .row{gap:7px}
 .feed .row small{font-size:12px}
 }
+.over-switch,.over-caption{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.over-switch button{flex:1;min-width:74px;padding:0 6px;border-radius:9px;background:#eff4f5;color:#385060;font-size:14px}
+.over-switch button[aria-pressed=true]{background:var(--teal);color:white}
+.over-switch button small{color:inherit}
+.over-caption{justify-content:space-between;margin:16px 0 12px;font-size:14px}
+.feed .row{align-items:flex-start;padding:15px 0}
+.feed .row>b{padding-top:5px}
+.delivery{flex:1}
+.delivery .line{gap:4px}
+.delivery .line small{font-weight:700;margin:0}
+.delivery p{line-height:1.45;color:#273e50;margin:4px 0}
+.delivery .source{font-size:12px;color:var(--teal)}
+@media(max-width:420px){
+.feed .row{gap:6px}
+.feed .row>b{font-size:12px;min-width:24px}
+.feed .line>small,.over-caption small{font-size:12px}
+.over-switch button{font-size:13px}
+}

@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import {CircleUserRound, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
-import {predictionWindow} from './domain.js'
+import {predictionWindow,recentOvers} from './domain.js'
 import {MessageCircle,Send,MessagesSquare} from 'lucide-react'
 import './style.css'
 
@@ -138,6 +138,45 @@ function Conversation({chat,session,signIn,messages,mode,receive,status}) {
   </section>
 }
 
+function DeliveryFeed({balls,status}) {
+  const [selected,select] = useState(null)
+  const groups = recentOvers(balls)
+  const current = groups[0]
+  const shown = selected ?? current
+  const rows = selected ? [...shown.balls].reverse() : current?.balls ?? []
+  const last = shown?.balls[0]
+  const runs = rows.reduce((sum,b)=>sum+b.total,0)
+  const wickets = rows.filter(b=>b.wicket).length
+  const options = groups.slice(1)
+  if (selected && !options.some(g=>g.key===selected.key)) options.push(selected)
+  return <section className="panel list feed">
+    <div className="line"><h3><Activity/>Ball by ball</h3><small>{selected?'Replay · Oldest first':'Latest first'}</small></div>
+    {!last ? <p>{status==='Reconnecting'?'Connection lost. Retrying…':'Loading deliveries…'}</p> : <>
+      <div className="over-switch" role="group" aria-label="Choose over">
+        <button aria-pressed={!selected} onClick={()=>select(null)}>{selected?'Back to live':'Live · '+current.balls[0].over}</button>
+        {options.map(group=>{
+          const b = group.balls[0]
+          return <button key={group.key} aria-pressed={selected?.key===group.key}
+            aria-label={'Replay match '+b.loop+', innings '+b.innings+', over '+b.over}
+            onClick={()=>select(group)}>Over {b.over}
+            {options.some(other=>other!==group && other.balls[0].over===b.over) && <small>Inn {b.innings}</small>}</button>
+        })}
+      </div>
+      <div className="over-caption"><strong>{last.team} · Over {last.over}</strong>
+        <small>{runs} {runs===1?'run':'runs'} · {wickets} {wickets===1?'wicket':'wickets'}</small></div>
+      {rows.map(b=><div key={b.seq} className="row">
+        <b>{b.over-1}.{b.legal?(b.legalBalls-1)%6+1:b.legalBalls%6+1}</b>
+        <Result value={b.outcome}/>
+        <div className="delivery">
+          <div className="line"><strong>{b.batter}</strong><small>{b.runs}/{b.wickets}</small></div>
+          <p>{b.commentary?.text ?? String(b.outcome)}</p>
+          <small className="source">{{gemini:'Gemini','gemini-cache':'Gemini · reused'}[b.commentary?.source] ?? 'Local'}</small>
+        </div>
+      </div>)}
+    </>}
+  </section>
+}
+
 function MatchCentre() {
   const [messages,receive] = useState([])
   const [mode,setMode] = useState(null)
@@ -151,11 +190,11 @@ function MatchCentre() {
     async function connect() {
       try {
         if (cursor.current === null) {
-          const response = await fetch('/api/matches')
-          if (!response.ok) throw Error('Match unavailable')
-          const {matches} = await response.json()
+          const {balls} = await api(match+'overs')
           if (stopped) return
-          cursor.current = Math.max(0,(matches[0].latest?.seq ?? 0)-12)
+          cursor.current = balls[0]?.seq ?? 0
+          setBalls(balls)
+          setLatest(balls[0] ?? null)
         }
         socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+
           location.host+'/ws?matchId=demo&since='+cursor.current)
@@ -163,17 +202,11 @@ function MatchCentre() {
         socket.onmessage = event => {
           const ball = JSON.parse(event.data)
           if (ball.type==='chat') return receive(prev=>mergeMessages(prev,[ball.message]))
-          if (ball.type==='commentary') {
-            const apply = b=>b?.seq===ball.seq?{...b,commentary:ball.line}:b
-            setLatest(apply)
-            setBalls(prev=>prev.map(apply))
-            return
-          }
           if (ball.type !== 'ball' || ball.seq <= cursor.current) return
           if (ball.seq !== cursor.current+1) return socket.close()
           cursor.current = ball.seq
           setLatest(ball)
-          setBalls(previous => [ball,...previous].slice(0,12))
+          setBalls(previous => recentOvers([ball,...previous]).flatMap(group=>group.balls))
         }
         socket.onclose = reconnect
         socket.onerror = () => socket.close()
@@ -263,16 +296,7 @@ function MatchCentre() {
         <Score ball={latest} balls={balls} status={status}/>
         {conversation && <Conversation key={tab} chat={tab==='Chat'} session={session} status={status}
           signIn={()=>{save(null);open(true)}} messages={messages} mode={mode} receive={receive}/>}
-        {(tab==='Match'||conversation) && <section className="panel list feed">
-          <div className="line"><h3><Activity/>Recent deliveries</h3><small>Latest first</small></div>
-          {!balls.length && <p>{status==='Reconnecting'?'Connection lost. Retrying…':'Loading deliveries…'}</p>}
-          {balls.map(b=><div key={b.seq} className="row">
-            <b>{b.legal?b.overs:(b.over-1)+'.'+(b.legalBalls%6+1)}</b>
-            <Result value={b.outcome}/><div className="delivery"><strong>{b.batter}</strong>
-            <small>{b.commentary?.text ?? String(b.outcome)}</small></div>
-            <small>{b.commentary?.source==='gemini'?'Gemini':'Local'}</small>
-          </div>)}
-        </section>}
+        {(tab==='Match'||conversation) && <DeliveryFeed balls={balls} status={status}/>}
         {!conversation && tab!=='Rankings' && <section className="panel predict">
           <div className="banner"><h3><Target/>Predict the next over</h3>
             <span>{next?'Innings '+next.innings+' · Over '+next.over:'Final over'}</span><i className="ball"/></div>
