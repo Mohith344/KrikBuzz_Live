@@ -32,3 +32,26 @@ test('chat authenticates, filters before broadcast and limits concurrent posts',
   assert.equal(messages.at(-1).id,event.message.id)
   ws.terminate()
 })
+
+test('only approved chat is persisted and Ask returns a verified snapshot',async t=>{
+  const store = await openStore({url:'',dir:null,now:Date.now()-20000})
+  const ai = {enabled:true,complete:async(_,data)=>Array.isArray(data)?data.join(' · '):data.text}
+  const app = await start({store,port:0,tick:false,ai})
+  t.after(app.close)
+  const base = 'http://127.0.0.1:'+app.server.address().port+'/api/'
+  let token
+  const post = (path,body)=>fetch(base+path,{method:'POST',body:JSON.stringify(body),
+    headers:{'content-type':'application/json',authorization:'Bearer '+token}})
+  const ask = 'matches/demo/ask'
+  const chat = 'matches/demo/chat'
+  assert.equal((await post(ask,{question:'Score?'})).status,401)
+  token = (await (await post('auth/signup',{name:'Fan',email:'fan@example.org',password:'example-password'})).json()).token
+  assert.equal((await post(chat,{text:'BLOCK'})).status,422)
+  assert.equal((await post(chat,{text:'bad verdict'})).status,503)
+  assert.equal((await post(chat,{text:'ALLOW'})).status,201)
+  assert.deepEqual((await store.chat.history()).map(m=>m.moderation),['gemini'])
+  const result = await (await post(ask,{question:'Score?'})).json()
+  const [ball] = await store.read(result.seq-1,1)
+  assert.ok(result.answer.includes(ball.runs+'/'+ball.wickets))
+  assert.equal(result.source,'gemini')
+})
