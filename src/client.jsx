@@ -30,7 +30,29 @@ function Result({value}) {
   return <span className={'result r'+value}>{value}</span>
 }
 
-function Score({ball:b,balls,status,previous}) {
+function AdminSimulation({token,live,onExpired}) {
+  const [busy,setBusy] = useState(false)
+  const [notice,setNotice] = useState('')
+  async function simulate() {
+    if (busy || !live) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const {ball} = await api(match+'simulate',{},token)
+      setNotice('Simulated delivery #'+ball.seq+' · '+ball.team+' '+ball.runs+'/'+ball.wickets)
+    } catch (err) {
+      if (err.status===401) onExpired()
+      else setNotice(err.message)
+    } finally {setBusy(false)}
+  }
+  return <div className="admin-simulation">
+    <button type="button" className="primary" onClick={simulate} disabled={busy||!live}>
+      {busy?'Simulating…':'Simulate next ball'}</button>
+    <small role="status">{notice}</small>
+  </div>
+}
+
+function Score({ball:b,balls,status,previous,children}) {
   const final = matchResult(b)
   const strip = useRef(null)
   useLayoutEffect(()=>{
@@ -61,6 +83,7 @@ function Score({ball:b,balls,status,previous}) {
       <Trophy aria-hidden="true"/><div><small>{final?'Full time':'Previous match'} · Mumbai {(final??previous).mumbai} · Delhi {(final??previous).delhi}</small>
       <strong>{(final??previous).result}</strong></div>
     </div>}
+    {children}
   </section>
 }
 
@@ -327,7 +350,10 @@ function MatchCentre() {
       <nav>{['Match','Predictions','Rankings','Chat','Ask'].map(name=>
         <button key={name} aria-pressed={tab===name} onClick={()=>change(name)}>{name}</button>)}</nav>
       <div className="layout">
-        <Score ball={latest} balls={balls} status={status} previous={previous}/>
+        <Score ball={latest} balls={balls} status={status} previous={previous}>
+          {session?.user.role==='admin' && <AdminSimulation key={session.token} token={session.token}
+            live={status==='Live'} onExpired={()=>{save(null);open(true)}}/>}
+        </Score>
         {conversation && <Conversation key={tab} chat={tab==='Chat'} session={session} status={status}
           signIn={()=>{save(null);open(true)}} messages={messages} mode={mode} receive={receive}/>}
         {(tab==='Match'||conversation) && <DeliveryFeed key={latest?.loop} balls={balls} status={status}/>}
