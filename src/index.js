@@ -143,8 +143,15 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     if (!saved) return res.status(409).json({error:'Over locked or already predicted.'})
     res.json({innings,over,bucket})
   })
-  app.post(match+'/simulate',users.identify,async(req,res)=>{
+  function requireAdmin(req,res,next) {
     if (req.user.role!=='admin') return res.status(403).json({error:'Admin only.'})
+    next()
+  }
+  app.get(match+'/admin/status',users.identify,requireAdmin,async(_req,res)=>{
+    const storage = await store.storageUsage()
+    res.set('Cache-Control','no-store').json({storage,connections:hub.clients.size,live: fans.size})
+  })
+  app.post(match+'/simulate',users.identify,requireAdmin,async(req,res)=>{
     const ball = await serial(async()=>{await sync(true); return store.latest()})
     res.json({ball})
   })

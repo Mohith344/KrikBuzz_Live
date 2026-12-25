@@ -1,7 +1,7 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
-import {CircleUserRound, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
+import {CircleUserRound, ShieldCheck, Trophy, Target, ChevronRight, X, Activity, LockKeyhole, Check, LogOut} from 'lucide-react'
 import {predictionWindow,recentOvers,matchResult} from './domain.js'
 import {MessageCircle,Send,MessagesSquare} from 'lucide-react'
 import './style.css'
@@ -31,6 +31,20 @@ function Result({value}) {
 }
 
 function AdminSimulation({token,live,onExpired}) {
+  const [snapshot,setSnapshot] = useState(null)
+  const [checking,setChecking] = useState(false)
+  const [statusError,setStatusError] = useState('')
+  async function checkStatus() {
+    setChecking(true)
+    setStatusError('')
+    try {
+      setSnapshot(await api(match+'admin/status',null,token))
+    } catch (err) {
+      setSnapshot(null)
+      if (err.status===401) onExpired()
+      else setStatusError(err.message)
+    } finally {setChecking(false)}
+  }
   const [busy,setBusy] = useState(false)
   const [notice,setNotice] = useState('')
   async function simulate() {
@@ -49,6 +63,16 @@ function AdminSimulation({token,live,onExpired}) {
     <button type="button" className="primary" onClick={simulate} disabled={busy||!live}>
       {busy?'Simulating…':'Simulate next ball'}</button>
     <small role="status">{notice}</small>
+    <button type="button" className="link" disabled={checking} onClick={checkStatus}>
+      {checking?'Checking…':snapshot?'Refresh storage and connections':'Check storage and connections'}
+    </button>
+    <div role="status">
+      {statusError && <small>{statusError}</small>}
+      {snapshot && <>
+        <small>Database storage: {snapshot.storage.database} · Ball history: {snapshot.storage.history}</small>
+        <small>WebSocket connections: {snapshot.connections} · Caught up: {snapshot.live}</small>
+      </>}
+    </div>
   </div>
 }
 
@@ -106,6 +130,7 @@ function Account({session,save,close}) {
     <form onSubmit={submit}>
       <div className="line"><h2 id="account">{session?session.user.name:signup?'Create account':'Sign in'}</h2>
         <button type="button" aria-label="Close" onClick={close}><X/></button></div>
+      {session?.user.role==='admin' && <p className="admin-identity"><ShieldCheck aria-hidden="true"/> Signed in as admin</p>}
       {!session && <>
         {signup && <label>Display name<input required name="name" maxLength="40" autoComplete="name"/></label>}
         <label>Email<input required type="email" name="email" autoComplete="email"/></label>
@@ -344,7 +369,9 @@ function MatchCentre() {
   return <>
     <header><div className="wrap line">
       <h1><span className="ball"/>Krikbuzz <em>Live</em></h1>
-      <button onClick={()=>open(true)}><CircleUserRound/><span>{session?.user.name ?? 'Sign in'}</span></button>
+      <button onClick={()=>open(true)}>{session?.user.role==='admin'
+        ? <><ShieldCheck aria-hidden="true"/><span>Admin</span></>
+        : <><CircleUserRound/><span>{session?.user.name ?? 'Sign in'}</span></>}</button>
     </div></header>
     <main className="wrap">
       <nav>{['Match','Predictions','Rankings','Chat','Ask'].map(name=>

@@ -158,7 +158,13 @@ export async function openStore({url = process.env.DATABASE_URL, dir = '.data/pg
       const best = Math.max(0,...totals.values())
       return [...totals].filter(([,runs])=>runs>0 && runs===best).map(([batter,runs])=>({batter,runs}))
     }
-    return {get startedAt(){return startedAt},latest,read,overs,previousResult,advance,close,users,predict,chat,leaders}
+    async function storageUsage() {
+      const [usage] = await query(`SELECT
+        pg_size_pretty(pg_database_size(current_database())) AS database,
+        pg_size_pretty(pg_total_relation_size('public.balls')) AS history`)
+      return usage
+    }
+    return {get startedAt(){return startedAt},latest,read,overs,previousResult,advance,close,users,predict,chat,leaders,storageUsage}
   } catch (error) {
     await close()
     throw error

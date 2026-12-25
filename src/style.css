@@ -197,3 +197,5 @@ nav button{font-size:clamp(16px,4.85vw,24px)}
 }
 .admin-simulation{border-top:var(--rule);margin-top:16px;padding-top:12px}
 .admin-simulation small:not(:empty){display:block;margin-top:8px}
+.admin-simulation .link{display:block;margin-top:8px}
+.admin-identity{display:flex;align-items:center;gap:8px}

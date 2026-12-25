@@ -20,6 +20,7 @@ test('fan authentication, duplicate race, locks and one-time scoring',async t=>{
     body:JSON.stringify(body)})
   const pick = {innings:1,over:1,bucket:'6-10'}
   const path = 'matches/demo/predictions'
+  assert.equal((await request('matches/demo/admin/status')).status,401)
   assert.equal((await request(path,pick)).status,401)
   const input = {email:'A@example.org',name:'Fan',password:'some-password',role:'admin'}
   const account = await (await request('auth/signup',input)).json()
@@ -28,6 +29,7 @@ test('fan authentication, duplicate race, locks and one-time scoring',async t=>{
   assert.equal((await request('auth/login',{...input,password:'bad'})).status,401)
   token = (await (await request('auth/login',{...input,email:'a@example.org'})).json()).token
   assert.equal((await request('matches/demo/simulate',{})).status,403)
+  assert.equal((await request('matches/demo/admin/status')).status,403)
   const race = await Promise.all([request(path,pick),request(path,pick)])
   assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
   await store.advance(store.startedAt+INTERVAL)
@@ -71,6 +73,14 @@ test('admin simulation survives restart and expired tokens are refused',async t=
   const path = 'matches/demo/simulate'
   assert.equal((await post(path,{},token)).status,401)
   const login = await (await post('auth/login',input)).json()
+  const status = await fetch('http://127.0.0.1:'+app.server.address().port+'/api/matches/demo/admin/status',{
+    headers:{authorization:'Bearer '+login.token}})
+  assert.equal(status.status,200)
+  const snapshot = await status.json()
+  assert.ok(snapshot.storage.database)
+  assert.ok(snapshot.storage.history)
+  assert.equal(snapshot.connections,0)
+  assert.equal(snapshot.live,0)
   const {ball} = await (await post(path,{},login.token)).json()
   assert.equal(ball.seq,1)
   await app.close()
