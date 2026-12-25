@@ -199,3 +199,17 @@ nav button{font-size:clamp(16px,4.85vw,24px)}
 .admin-simulation small:not(:empty){display:block;margin-top:8px}
 .admin-simulation .link{display:block;margin-top:8px}
 .admin-identity{display:flex;align-items:center;gap:8px}
+.rank-row .rank-number{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;font-variant-numeric:tabular-nums}
+.rank-row .place-1{background:#ffe39a;color:#6a4400;box-shadow:inset 0 0 0 2px #d5a540}
+.rank-row .place-2{background:#e6edf2;color:#3c4a58;box-shadow:inset 0 0 0 2px #a3b1bd}
+.rank-row .place-3{background:#f5d7c3;color:#71391e;box-shadow:inset 0 0 0 2px #c68a62}
+.my-rank{background:#eff8f5}
+.rank-row>b:last-child{color:var(--teal);font-variant-numeric:tabular-nums}
+.award-region{position:fixed;z-index:3;bottom:max(12px,env(safe-area-inset-bottom));right:4%;width:min(380px,92vw)}
+.award-region:has(.award-copy){border-radius:14px;background:#064b48;color:white;padding:16px;box-shadow:0 5px 24px #052e3660}
+.award-copy,.award-actions{display:flex;gap:12px;align-items:center}
+.award-copy svg{color:#ffe39a;flex:none;width:28px;height:28px}
+.award-copy strong,.award-copy small{display:block}
+.award-copy small{color:#d6f4e7;margin-top:4px}
+.award-actions{justify-content:space-between;margin-top:6px}
+.award-actions button{color:white;min-width:44px}

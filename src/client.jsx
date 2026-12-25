@@ -256,6 +256,27 @@ function DeliveryFeed({balls,status}) {
   </section>
 }
 
+function PredictionAward({fanId,history,showRankings}) {
+  const storageKey = 'predictionAward:'+fanId
+  const [seen,setSeen] = useState(()=>localStorage.getItem(storageKey) || '')
+  // History is newest first. Acknowledge awards oldest first so none are skipped.
+  const keyOf = p => [p.loop,p.innings,p.over].map(n=>String(n).padStart(12,'0')).join('/')
+  const award = history.findLast(p=>p.points>0 && keyOf(p)>seen)
+  function acknowledge() {
+    const key = keyOf(award)
+    localStorage.setItem(storageKey,key)
+    setSeen(key)
+  }
+  return <aside className="award-region" aria-label="Prediction results">
+    <div role="status" aria-atomic="true">{award && <div className="award-copy">
+      <Trophy aria-hidden="true"/><div><strong>{award.points===10?'Exact prediction!':'Adjacent range!'} +{award.points} points</strong>
+        <small>Match {award.loop} · Innings {award.innings} · Over {award.over} · Your pick: {award.bucket} runs</small></div>
+    </div>}</div>
+    {award && <div className="award-actions"><button onClick={()=>{acknowledge();showRankings()}}>View rankings</button>
+      <button onClick={acknowledge} aria-label="Dismiss prediction result"><X aria-hidden="true"/></button></div>}
+  </aside>
+}
+
 function MatchCentre() {
   const [messages,receive] = useState([])
   const [mode,setMode] = useState(null)
@@ -342,7 +363,7 @@ function MatchCentre() {
       .then(data=>{if(current) update(data.predictions)})
       .catch(err=>{if(current){if(err.status===401) save(null);report(err.message)}})
     return ()=>{current=false}
-  },[key,session,latest?.legalBalls%6===0,tab])
+  },[key,session,latest?.legalBalls%6===0,latest?.finished,tab,status])
 
   async function submit() {
     if (!session) return open(true)
@@ -360,8 +381,9 @@ function MatchCentre() {
     <div className="line"><h3><Trophy/>Leaderboard</h3><small>Points</small></div>
     {!board?.length ? <p>{board===null?'Loading rankings…':board===false?'Rankings unavailable':
       'Rankings appear after the first prediction is scored.'}</p>:
-      board.slice(0,tab==='Match'?5:50).map((fan,i)=><div className="row" key={fan.id}>
-        <b>#{i+1}</b><strong>{fan.name}{fan.id===session?.user.id?' (you)':''}</strong><b>{fan.points}</b></div>)}
+      board.slice(0,tab==='Match'?5:50).map((fan,i)=><div className={'row rank-row'+(fan.id===session?.user.id?' my-rank':'')} key={fan.id}>
+        <b className={'rank-number place-'+(i+1)} aria-label={'Rank '+(i+1)}>{i+1}</b>
+        <strong>{fan.name}{fan.id===session?.user.id?' (you)':''}</strong><b>{fan.points}</b></div>)}
     {tab==='Match' && <button className="link" onClick={()=>change('Rankings')}>View rankings <ChevronRight/></button>}
   </section>
   function change(name) {select(name);window.scrollTo(0,0)}
@@ -403,10 +425,11 @@ function MatchCentre() {
           {!history.length && <p>{session?'Your recent picks will appear here.':'Sign in to see your picks.'}</p>}
           {history.map(p=><div className="row" key={[p.loop,p.innings,p.over].join('-')}>
             <span>Match {p.loop} · Inn {p.innings} · Over {p.over}</span><b>{p.bucket}</b>
-            <strong>{p.points==null?'Pending':'+'+p.points+' pts'}</strong></div>)}
+            <strong>{p.points==null?'Pending':p.points===10?'Exact · +10 pts':p.points===3?'Adjacent · +3 pts':'0 pts'}</strong></div>)}
         </section>:!conversation && rankings}
       </div>
     </main>
+    {session && <PredictionAward key={session.user.id} fanId={session.user.id} history={history} showRankings={()=>change('Rankings')}/>}
     {modal && <Account session={session} save={save} close={()=>open(false)}/>}
   </>
 }
