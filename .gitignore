@@ -6,3 +6,6 @@ dist/
 *.log
 .data/
 ThemeReference/
+/Documentation/
+/IMPLEMENTATION_PLAN_forChallenge.md
+/EVALUATION_MONITORING_PLAN.md

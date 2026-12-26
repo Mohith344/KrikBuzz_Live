@@ -2,7 +2,7 @@
 
 A mobile-first match centre for a simulated T20 fixture between the Mumbai Kites and Delhi Stars. Follow each delivery live, call the next over, and see how your picks compare with other fans.
 
-**[Open the live match](https://krikbuzz-live-vkwx.onrender.com/)** · [Illustrated feature guide](docs/features.md) · [Evaluation monitoring plan](EVALUATION_MONITORING_PLAN.md)
+**[Open the live match](https://krikbuzz-live-vkwx.onrender.com/)** · [Illustrated feature guide](docs/features.md) · [Architecture and operational tradeoffs](ARCHITECTURE.md)
 
 ![Live match centre with the scorecard, current over, prediction form, commentary and leaderboard](docs/screenshots/match-centre.png)
 
