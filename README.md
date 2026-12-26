@@ -29,6 +29,57 @@ Open http://127.0.0.1:8787. On macOS or Linux use `npm` in place of `npm.cmd`. L
 
 The default local setup runs with no external accounts. Sign up through **Sign in → New fan? Create account** to try predictions, chat and Ask.
 
+For optional PostgreSQL or Gemini settings, copy [.env.example](.env.example) to `.env`, fill in the values you need, and start with `node --env-file=.env src/index.js --dev`. On Render, configure the values in the service environment. The example contains blank credential fields.
+
+## Test logins
+
+| Where | Role | Email | Password |
+|---|---|---|---|
+| [Live demo](https://krikbuzz-live-vkwx.onrender.com/) | Shared fan | `review-fan@krikbuzz.example` | `KrikBuzz-Fan-Demo` |
+| Local development | Admin | `operator@krikbuzz.example` | Choose a password during local signup |
+
+The live fan is a public evaluation account. Its picks and chat history are shared, so use signup for an independent prediction window. To try the local admin UI with default PGlite, sign up locally with the operator email above, stop the local server, and run this command from the project root. It updates that one local account and prints the resulting role. Restart the server, sign out, and sign back in. The shield and **Simulate next ball** appear on the scorecard.
+
+```sh
+node --input-type=module -e "import {PGlite} from '@electric-sql/pglite'; const db=new PGlite('.data/pg'); try { console.log((await db.query(\"UPDATE fans SET role='admin' WHERE email='operator@krikbuzz.example' RETURNING role\")).rows) } finally { await db.close() }"
+```
+
+On Windows PowerShell, the equivalent command is:
+
+```powershell
+@'
+import {PGlite} from '@electric-sql/pglite'
+const db = new PGlite('.data/pg')
+try {
+  console.log((await db.query("UPDATE fans SET role='admin' WHERE email='operator@krikbuzz.example' RETURNING role")).rows)
+} finally { await db.close() }
+'@ | node --input-type=module
+```
+
+## Challenge feature status
+
+| Area | Status and evidence |
+|---|---|
+| M1 · Auth and roles | Implemented. Signup creates fans. Server-side role checks protect simulation. Tests cover successful admin simulation, fan denial and expired sessions. |
+| M2 · Live feed | Implemented with a hosting limitation. Deliveries are persisted, legal balls drive overs, and fixtures loop. The 2.4-second simulator advances on demand after Render sleeps. |
+| M3 · Realtime | Verified in a public 50-client, 30-ball run. All 1,500 receipts matched storage and replay. Worst conservative latency upper bound in that run was 251 ms. |
+| M4 · Predictions | Implemented and exercised on the live site. Locks, duplicate protection, 10/3/0 settlement, award notices and ranked totals are covered by tests or browser checks. |
+| M5 · Fan chat | Implemented with selective AI review. Approved posts broadcast live. Tests cover the five-attempt limit, blocked posts (422) and provider outage (503). |
+| M6 · AI | Partial for fresh commentary on every ball. A production sample of 100 contained 14 fresh Gemini lines, 55 reused validated lines and 31 local lines. Ask supports six match intents, checks model output against stored facts, and gives a scope response for unsupported questions. |
+| M7 · Product quality | Responsive layouts, keyboard-operable controls, status announcements and loading/error states are implemented. Mobile browser checks completed; a full keyboard and screen-reader walkthrough remains open. |
+| Good-to-have and bonus | Redis multi-instance fan-out, AI innings summaries with three highlights, wicket push, offline PWA and voice Ask are unimplemented. |
+
+## AI usage log
+
+| Use | What AI contributed | How the result was checked |
+|---|---|---|
+| Development · admin controls | Codex helped implement the role badge, storage report and connection counts. | Role tests exercised anonymous, fan and admin access. The project owner checked the badge and storage display on Render. |
+| Development · prediction UX | Codex helped build the award notice and podium UI, then exercised the live app with three labelled demo fans. | The observed payouts were 3, 10 and 3 for the same over. The browser check also confirmed that a dismissed award stayed dismissed after reload. |
+| Development · documentation | Codex drafted the feature guide and captured screenshots of the running local app with fictional accounts. | The images were reviewed against the UI and relative links checked before publication. |
+| Runtime · Gemini | Gemini phrases verified match facts, writes candidate commentary and classifies selected chat messages. | Ask rejects altered facts; commentary is validated per delivery; chat requires a recognized verdict when routed for model review. A live Ask response at sequence 137766 matched the stored run rate of 13.32. |
+
+Cricket outcomes, the match clock, authorization, scoring and rankings execute in application code and PostgreSQL. [Runtime AI design and trade-offs](ARCHITECTURE.md)
+
 ## Verify a build
 
 ```powershell
@@ -56,6 +107,22 @@ The selected approach is one Render Free web service serving both React and Expr
 Render Free can sleep after 15 minutes without inbound traffic and may take about a minute to wake. Its filesystem is temporary. The simulator uses the persisted start time to generate missing deliveries in batches on wake, then broadcasts live. This simulates elapsed time and does not run while the service is asleep. A strict continuous-background test may therefore fail. Neon also has free storage and compute quotas. Monitor both providers.
 
 ## API and replay
+
+The challenge defines HTTP routes and a WebSocket URL. It specifies no additional named AI tools. Use `demo` for `:id` or `<id>`, send JSON bodies on POST, and use `Authorization: Bearer <token>` for protected calls.
+
+| Required method and path | Request or result |
+|---|---|
+| `GET /api/health` | Returns `{"status":"ok"}`. |
+| `POST /api/auth/signup` | Send `{email,password,name}`. Returns `{token,user}`. |
+| `POST /api/auth/login` | Send `{email,password}`. Returns `{token,user}`. |
+| `GET /api/matches` | Returns `{matches:[...]}` with the match ID `demo`. |
+| `GET /api/matches/:id/balls?since=<seq>` | Returns `{balls:[...]}` with every stored delivery after the integer cursor, in sequence. |
+| `WS /ws?matchId=<id>&since=<seq>` | Replays missed balls, then streams live JSON balls with `type:"ball"` and increasing integer `seq`. |
+| `POST /api/matches/:id/predictions` | Fan token and `{innings,over,bucket}`. Valid buckets are `0-5`, `6-10`, `11+`. |
+| `GET /api/matches/:id/leaderboard` | Returns `{leaderboard:[...]}`. |
+| `POST /api/matches/:id/chat` | Authenticated `{text}`. An accepted message returns 201. |
+| `POST /api/matches/:id/ask` | Authenticated `{question}`. Returns `{answer,seq,source}`, including the required answer string. |
+| `POST /api/matches/:id/simulate` | Admin token. Returns the advanced ball. |
 
 - `POST /api/auth/signup` with name, email and password (8–256 characters), or `POST /api/auth/login` with email and password. Send the returned token as `Authorization: Bearer <token>`. Sessions expire after seven days. Use `POST /api/auth/logout` to revoke the current token.
 - `GET /api/matches/demo/predictions` returns your 12 most recent picks. POST to the same path with innings, over, bucket (0-5, 6-10 or 11+) and optionally loop. Picks lock on the first delivery, including extras. Exact picks earn 10 points, adjacent picks earn 3 and others earn 0.

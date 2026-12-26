@@ -24,6 +24,21 @@ flowchart LR
 
 ## State and access
 
+### PostgreSQL data model
+
+| Table | Primary key | Stored fields and relationships |
+|---|---|---|
+| `match_clock` | `id` (text) | One row for `demo`. `started_at` (bigint, epoch milliseconds) is the simulator’s adjustable clock origin. |
+| `balls` | `seq` (bigint) | `body` (JSONB) stores the match ID, fixture loop, innings, over, legal-ball count, batter, outcome, score snapshot, timestamp and commentary. An expression index on loop, innings and sequence supports innings lookups. |
+| `fans` | `id` (serial) | Display name, unique normalized email, password salt and hash, and server-controlled role. Signup defaults to `fan`. |
+| `sessions` | `token` (text digest) | `fan` references `fans.id`; `expires` is a timestamp with time zone. A fan may have multiple sessions. |
+| `predictions` | `(fan, loop, innings, over_no)` | `fan` references `fans.id`. Stores the selected bucket and nullable integer points. NULL means pending; zero is a settled miss. Rankings aggregate these rows. |
+| `chat` | `id` (serial) | `fan` references `fans.id`. Stores the approved text, creation timestamp and moderation source. |
+
+The deployment hosts a single match ID. Fixture identity for scoring is the loop number, while the delivery sequence continues across loops. Predictions identify an over logically by loop, innings and over number. A prediction can exist before that over has any deliveries. [Match schema](src/store.js) · [Account schema](src/accounts.js) · [Chat schema](src/chat.js)
+
+### Ownership and lifetime
+
 | State | Owner and behavior |
 |---|---|
 | Match clock and balls | PostgreSQL stores the clock origin and the complete ordered delivery log. The latest ball supplies the current score. Earlier rows support historical replay and batting totals. |
