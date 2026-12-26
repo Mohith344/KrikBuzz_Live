@@ -1,5 +1,6 @@
 import express from 'express'
 import {createServer} from 'node:http'
+import {pipeline} from 'node:stream/promises'
 import {WebSocketServer, WebSocket} from 'ws'
 import {pathToFileURL} from 'node:url'
 import {openStore, INTERVAL, nextDelivery} from './store.js'
@@ -74,8 +75,34 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     if (req.params.id !== 'demo') return res.sendStatus(404)
     const since = cursor(req.query.since)
     if (since === null) return res.status(400).json({error:'Invalid since'})
-    const balls = await serial(async () => { await sync(); return store.read(since) })
-    res.json({balls})
+    const end = await serial(async () => { await sync(); return published })
+    const pageSize = 250
+    if (since >= end) return res.json({balls:[]})
+    if (res.destroyed) return
+    const first = await store.read(since,Math.min(pageSize,end-since))
+    if (res.destroyed) return
+    if (!first.length) throw Error('Missing stored delivery')
+    if (first.at(-1).seq === end) return res.json({balls:first})
+
+    // Keep a fixed snapshot while allowing new live deliveries between page reads.
+    res.type('json')
+    try {
+      await pipeline(async function* ({signal}) {
+        let page = first
+        yield '{"balls":['
+        while (!signal.aborted) {
+          yield page.map(ball=>JSON.stringify(ball)).join(',')
+          const after = page.at(-1).seq
+          if (after === end) break
+          page = await store.read(after,Math.min(pageSize,end-after))
+          if (!page.length) throw Error('Missing stored delivery')
+          yield ','
+        }
+        yield ']}'
+      },res)
+    } catch (error) {
+      if (error.code!=='ERR_STREAM_PREMATURE_CLOSE' && error.code!=='ECONNRESET' && error.name!=='AbortError') throw error
+    }
   })
   app.use('/api',express.json({limit:'8kb'}))
   const {users} = store
@@ -220,6 +247,7 @@ export async function start({store, port=Number(process.env.PORT || 8787), dev=f
     app.use(vite.middlewares)
   } else app.use(express.static('dist'))
   app.use((error,_req,res,_next) => {
+    if (res.headersSent || res.destroyed) return _next(error)
     if (error.status===400 || error.status===413) return res.status(error.status).json({error:'Invalid request body.'})
     console.error(error)
     res.status(500).json({error:'Server error'})
